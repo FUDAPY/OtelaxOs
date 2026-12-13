@@ -1,0 +1,11 @@
+font=monospace 10
+background-color=#14171f
+text-color=#e6ecf5
+border-color=#33ccff
+border-size=2
+border-radius=6
+padding=10
+default-timeout=5000
+max-visible=5
+layer=overlay
+anchor=top-right

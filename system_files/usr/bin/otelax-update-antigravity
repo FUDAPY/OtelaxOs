@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DOWNLOAD_PAGE_URL="${OTELAX_ANTIGRAVITY_PAGE_URL:-https://antigravity.google/download/linux}"
+OFFICIAL_HUB_PREFIX="https://storage.googleapis.com/antigravity-public/antigravity-hub/"
+INSTALL_DIR="${OTELAX_ANTIGRAVITY_DIR:-/var/opt/antigravity}"
+LOG_FILE="${OTELAX_LOG_FILE:-/var/log/otelax-firstboot.log}"
+SKIP_CRC32C_VERIFY="${OTELAX_SKIP_CRC32C_VERIFY:-0}"
+
+DRY_RUN=0
+FORCE=0
+EXPECTED_SHA256=""
+
+usage() {
+    cat <<'EOF'
+Usage: otelax-update-antigravity [--dry-run] [--force] [--sha256 <hash>]
+Resolves the latest Antigravity Hub (Linux x64) tarball from antigravity.google,
+verifies download completeness and transport integrity, and installs atomically
+into /var/opt/antigravity (exposed via /usr/bin/antigravity-hub).
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dry-run)
+            DRY_RUN=1
+            shift
+            ;;
+        --force)
+            FORCE=1
+            shift
+            ;;
+        --sha256)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: --sha256 requires a hash argument" >&2
+                exit 1
+            fi
+            EXPECTED_SHA256="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown option: $1" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+
+mkdir -p "$(dirname "${LOG_FILE}")" 2>/dev/null || true
+
+log() {
+    local msg
+    msg="[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] [antigravity-hub] $*"
+    printf '%s\n' "${msg}" | tee -a "${LOG_FILE}"
+}
+
+verify_crc32c() {
+    local file_path="$1"
+    local expected_b64="$2"
+
+    if [[ "${SKIP_CRC32C_VERIFY}" == "1" ]]; then
+        log "INFO: CRC32C transport verification skipped via OTELAX_SKIP_CRC32C_VERIFY=1"
+        return 0
+    fi
+
+    if ! command -v python3 >/dev/null 2>&1; then
+        log "INFO: python3 unavailable; skipping native CRC32C transport check"
+        return 0
+    fi
+
+    local rc=0
+    python3 - "${file_path}" "${expected_b64}" <<'PY' || rc=$?
+import base64
+import struct
+import sys
+
+file_path, expected_b64 = sys.argv[1], sys.argv[2]
+
+crc_fn = None
+try:
+    import google_crc32c
+    def _google_crc(path):
+        h = google_crc32c.Checksum()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.digest()
+    crc_fn = _google_crc
+except ImportError:
+    try:
+        import crc32c as _crc32c
+        def _native_crc(path):
+            val = 0
+            with open(path, "rb") as f:
+                for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                    val = _crc32c.crc32c(chunk, val)
+            return struct.pack(">I", val)
+        crc_fn = _native_crc
+    except ImportError:
+        sys.exit(3)
+
+actual_b64 = base64.b64encode(crc_fn(file_path)).decode("ascii")
+if actual_b64 != expected_b64:
+    sys.stderr.write(f"CRC32C mismatch: expected {expected_b64}, got {actual_b64}\n")
+    sys.exit(1)
+PY
+
+    if [[ "${rc}" -eq 3 ]]; then
+        log "INFO: Native CRC32C library (google-crc32c / crc32c) not installed; transport hash check skipped"
+        return 0
+    fi
+    return "${rc}"
+}
+
+detect_hub_executable() {
+    local root_dir="$1"
+    local candidate=""
+
+    for name in "antigravity-hub" "Antigravity" "antigravity"; do
+        candidate="$(find "${root_dir}" -maxdepth 3 -type f -executable -name "${name}" | head -n 1 || true)"
+        if [[ -n "${candidate}" ]]; then
+            printf '%s\n' "${candidate}"
+            return 0
+        fi
+    done
+
+    candidate="$(find "${root_dir}" -maxdepth 3 -type f -executable ! -name '*.so*' | head -n 1 || true)"
+    if [[ -n "${candidate}" ]]; then
+        printf '%s\n' "${candidate}"
+        return 0
+    fi
+
+    return 1
+}
+
+log "Resolving latest Antigravity Hub (Linux x64) URL from ${DOWNLOAD_PAGE_URL}"
+if ! PAGE_HTML="$(curl -fsSL "${DOWNLOAD_PAGE_URL}")"; then
+    log "ERROR: Failed to fetch ${DOWNLOAD_PAGE_URL}"
+    exit 1
+fi
+
+HUB_URL="$(printf '%s\n' "${PAGE_HTML}" | grep -oE 'https://storage\.googleapis\.com/antigravity-public/antigravity-hub/[^"'\'' <>]+/linux-x64/Antigravity\.tar\.gz' | head -n 1 || true)"
+if [[ -z "${HUB_URL}" ]]; then
+    log "ERROR: Could not locate Antigravity Hub Linux x64 tarball URL on ${DOWNLOAD_PAGE_URL}"
+    exit 1
+fi
+
+if [[ "${HUB_URL}" != "${OFFICIAL_HUB_PREFIX}"* ]]; then
+    log "ERROR: Resolved URL does not match official HTTPS origin (${OFFICIAL_HUB_PREFIX}): ${HUB_URL}"
+    exit 1
+fi
+
+HUB_VERSION="${HUB_URL#"${OFFICIAL_HUB_PREFIX}"}"
+HUB_VERSION="${HUB_VERSION%%/*}"
+log "Resolved Antigravity Hub version: ${HUB_VERSION} (${HUB_URL})"
+
+if [[ "${FORCE}" != "1" ]] && [[ -f "${INSTALL_DIR}/.version" ]] && [[ -x "${INSTALL_DIR}/antigravity-hub" ]]; then
+    INSTALLED_VERSION="$(cat "${INSTALL_DIR}/.version")"
+    if [[ "${INSTALLED_VERSION}" == "${HUB_VERSION}" ]]; then
+        log "Antigravity Hub ${HUB_VERSION} is already installed in ${INSTALL_DIR}; skipping."
+        exit 0
+    fi
+fi
+
+if [[ "${DRY_RUN}" == "1" ]]; then
+    log "[DRY-RUN] Would download ${HUB_URL}, verify completeness (Content-Length, tar -tzf) and transport (x-goog-hash crc32c), and install atomically into ${INSTALL_DIR}"
+    exit 0
+fi
+
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "${WORK_DIR}"' EXIT
+
+HEADERS_FILE="${WORK_DIR}/headers.txt"
+TARBALL_FILE="${WORK_DIR}/Antigravity.tar.gz"
+STAGE_DIR="${WORK_DIR}/stage"
+
+log "Downloading Antigravity Hub ${HUB_VERSION} to temporary directory"
+if ! curl -fsSL -D "${HEADERS_FILE}" -o "${TARBALL_FILE}" "${HUB_URL}"; then
+    log "ERROR: Failed to download tarball from ${HUB_URL}"
+    exit 1
+fi
+
+# 1. Download completeness check: Content-Length + tar -tzf
+EXPECTED_SIZE="$(grep -i '^content-length:' "${HEADERS_FILE}" | tail -n 1 | awk '{print $2}' | tr -d '\r' || true)"
+ACTUAL_SIZE="$(stat -c%s "${TARBALL_FILE}")"
+if [[ -n "${EXPECTED_SIZE}" ]]; then
+    if [[ "${ACTUAL_SIZE}" != "${EXPECTED_SIZE}" ]]; then
+        log "ERROR: Incomplete download (expected ${EXPECTED_SIZE} bytes, got ${ACTUAL_SIZE} bytes)"
+        exit 1
+    fi
+    log "Completeness check OK: Content-Length matches (${ACTUAL_SIZE} bytes)"
+else
+    log "WARNING: Server did not provide Content-Length header (downloaded ${ACTUAL_SIZE} bytes)"
+fi
+
+if ! tar -tzf "${TARBALL_FILE}" >/dev/null 2>&1; then
+    log "ERROR: tar -tzf validation failed; archive is corrupt"
+    exit 1
+fi
+log "Completeness check OK: tar -tzf succeeded"
+
+# 2. Transport integrity check: x-goog-hash crc32c (NOT cryptographic authenticity)
+CRC32C_B64="$(grep -i '^x-goog-hash:' "${HEADERS_FILE}" | grep -oE 'crc32c=[^,[:space:]\r]+' | head -n 1 | cut -d= -f2 || true)"
+if [[ -n "${CRC32C_B64}" ]]; then
+    if verify_crc32c "${TARBALL_FILE}" "${CRC32C_B64}"; then
+        log "Transport integrity check OK: x-goog-hash crc32c=${CRC32C_B64}"
+    else
+        log "ERROR: Transport integrity check failed for x-goog-hash crc32c=${CRC32C_B64}"
+        exit 1
+    fi
+else
+    log "WARNING: No x-goog-hash crc32c header present; transport hash check skipped"
+fi
+
+# Record SHA-256 for audit logging (Google does not publish an official hash/signature)
+ACTUAL_SHA256="$(sha256sum "${TARBALL_FILE}" | awk '{print $1}')"
+log "Audit SHA-256 (recorded for logging, not vendor authenticity): ${ACTUAL_SHA256}"
+
+if [[ -n "${EXPECTED_SHA256}" ]]; then
+    if [[ "${ACTUAL_SHA256}" != "${EXPECTED_SHA256}" ]]; then
+        log "ERROR: User-provided SHA-256 mismatch (expected ${EXPECTED_SHA256}, got ${ACTUAL_SHA256})"
+        exit 1
+    fi
+    log "User-provided SHA-256 matched"
+fi
+
+# Extract into staging directory and detect Hub executable dynamically
+mkdir -p "${STAGE_DIR}"
+tar -xzf "${TARBALL_FILE}" -C "${STAGE_DIR}"
+
+HUB_BIN="$(detect_hub_executable "${STAGE_DIR}" || true)"
+if [[ -z "${HUB_BIN}" ]]; then
+    log "ERROR: Could not detect Antigravity Hub executable inside extracted tarball"
+    exit 1
+fi
+
+REL_HUB_BIN="${HUB_BIN#"${STAGE_DIR}/"}"
+ln -sfn "${INSTALL_DIR}/${REL_HUB_BIN}" "${STAGE_DIR}/antigravity-hub"
+printf '%s\n' "${HUB_VERSION}" > "${STAGE_DIR}/.version"
+
+# Atomic replacement with backup & rollback on failure
+PARENT_DIR="$(dirname "${INSTALL_DIR}")"
+BACKUP_DIR="${INSTALL_DIR}.bak.$$"
+mkdir -p "${PARENT_DIR}"
+
+if [[ -d "${INSTALL_DIR}" ]]; then
+    mv "${INSTALL_DIR}" "${BACKUP_DIR}"
+fi
+
+if ! mv "${STAGE_DIR}" "${INSTALL_DIR}"; then
+    log "ERROR: Failed to move staged Antigravity Hub into ${INSTALL_DIR}; rolling back"
+    if [[ -d "${BACKUP_DIR}" ]]; then
+        mv "${BACKUP_DIR}" "${INSTALL_DIR}"
+    fi
+    exit 1
+fi
+
+rm -rf "${BACKUP_DIR}"
+log "Antigravity Hub ${HUB_VERSION} installed atomically in ${INSTALL_DIR} (executable: ${REL_HUB_BIN})"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ProtonDB
+Comment=Linux gaming compatibility reports for Steam and Proton
+Exec=xdg-open https://www.protondb.com/
+Icon=applications-games
+Terminal=false
+Categories=Game;
+Keywords=Steam;Proton;Gaming;Compatibility;

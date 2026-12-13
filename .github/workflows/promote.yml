@@ -1,0 +1,69 @@
+name: Promote to Stable
+
+on:
+  workflow_run:
+    workflows: ["Test"]
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      source_digest:
+        description: "Tested GHCR digest (sha256:...) to promote to stable"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: fudapy/otelaxos
+
+jobs:
+  promote:
+    name: Promote Tested Digest to :stable
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Install skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+
+      - name: Retrieve tested digest from Test workflow
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_run" ]]; then
+            gh run download "${{ github.event.workflow_run.id }}" \
+              --repo "${{ github.repository }}" \
+              --name tested-digest \
+              --dir "${RUNNER_TEMP}/tested-digest"
+            DIGEST="$(tr -d '[:space:]' < "${RUNNER_TEMP}/tested-digest/tested-digest.txt")"
+          else
+            DIGEST="${{ github.event.inputs.source_digest }}"
+          fi
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Invalid or missing tested digest: '${DIGEST}'" >&2
+            exit 1
+          fi
+          echo "digest=${DIGEST}" >> "${GITHUB_OUTPUT}"
+
+      - name: Promote tested digest to :stable
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          skopeo copy --all \
+            --src-creds "${GITHUB_ACTOR}:${GHCR_TOKEN}" \
+            --dest-creds "${GITHUB_ACTOR}:${GHCR_TOKEN}" \
+            "docker://${REGISTRY}/${IMAGE_NAME}@${{ steps.resolve.outputs.digest }}" \
+            "docker://${REGISTRY}/${IMAGE_NAME}:stable"
+          echo "Promoted ${REGISTRY}/${IMAGE_NAME}@${{ steps.resolve.outputs.digest }} -> :stable"

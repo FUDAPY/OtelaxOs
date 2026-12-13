@@ -1,0 +1,15 @@
+[Unit]
+Description=Otelax OS First-Boot Hardware and Software Setup
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/otelax/firstboot.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/otelax-firstboot
+RemainAfterExit=yes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

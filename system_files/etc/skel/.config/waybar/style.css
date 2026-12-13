@@ -1,0 +1,35 @@
+* {
+    border: none;
+    border-radius: 0;
+    font-family: monospace;
+    font-size: 12px;
+    min-height: 0;
+}
+
+window#waybar {
+    background: #14171f;
+    color: #e6ecf5;
+    border-bottom: 1px solid #262c3a;
+}
+
+#workspaces button {
+    padding: 0 8px;
+    color: #9aa5b8;
+    background: transparent;
+}
+
+#workspaces button.active {
+    color: #14171f;
+    background: #33ccff;
+    font-weight: bold;
+}
+
+#clock,
+#cpu,
+#memory,
+#pulseaudio,
+#network,
+#battery,
+#tray {
+    padding: 0 8px;
+}

@@ -1,0 +1,2 @@
+kargs = ["nvidia-drm.modeset=1"]
+match-architectures = ["x86_64"]

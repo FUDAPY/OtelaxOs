@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LOG_FILE="${OTELAX_LOG_FILE:-/var/log/otelax-firstboot.log}"
+STATE_DIR="${OTELAX_STATE_DIR:-/var/lib/otelax}"
+DONE_FILE="${STATE_DIR}/firstboot.done"
+BINDERFS_DIR="${OTELAX_BINDERFS_DIR:-/dev/binderfs}"
+PROC_CMDLINE="${OTELAX_PROC_CMDLINE:-/proc/cmdline}"
+PROC_FILESYSTEMS="${OTELAX_PROC_FILESYSTEMS:-/proc/filesystems}"
+
+DRY_RUN=0
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dry-run)
+            DRY_RUN=1
+            shift
+            ;;
+        -h|--help)
+            echo "Usage: otelax-firstboot [--dry-run]"
+            exit 0
+            ;;
+        *)
+            echo "ERROR: Unknown option: $1" >&2
+            exit 1
+            ;;
+    esac
+done
+
+mkdir -p "$(dirname "${LOG_FILE}")" 2>/dev/null || true
+
+log() {
+    local msg
+    msg="[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] [otelax-firstboot] $*"
+    printf '%s\n' "${msg}" | tee -a "${LOG_FILE}"
+}
+
+SUMMARY=()
+add_summary() {
+    SUMMARY+=("$1")
+}
+
+GPU_OK=0
+ANTIGRAVITY_OK=0
+
+log "Starting Otelax OS first-boot setup (dry_run=${DRY_RUN})"
+
+# 1. GPU detection with lspci (required step)
+detect_gpu() {
+    local lspci_out
+    if ! lspci_out="$(lspci 2>/dev/null)"; then
+        log "WARNING: lspci failed to query PCI devices"
+        return 1
+    fi
+
+    local has_intel=0
+    local has_nvidia=0
+
+    if grep -qiE '(VGA|3D|Display).*Intel' <<< "${lspci_out}"; then
+        has_intel=1
+    fi
+    if grep -qiE '(VGA|3D|Display).*NVIDIA' <<< "${lspci_out}"; then
+        has_nvidia=1
+    fi
+
+    local gpu_mode="unknown"
+    if [[ "${has_intel}" == "1" ]] && [[ "${has_nvidia}" == "1" ]]; then
+        gpu_mode="hybrid"
+    elif [[ "${has_nvidia}" == "1" ]]; then
+        gpu_mode="nvidia"
+    elif [[ "${has_intel}" == "1" ]]; then
+        gpu_mode="intel"
+    fi
+
+    log "GPU detected: ${gpu_mode}"
+    add_summary "GPU mode: ${gpu_mode}"
+
+    if [[ "${has_nvidia}" == "1" ]]; then
+        if [[ -r "${PROC_CMDLINE}" ]] && grep -q 'nvidia-drm.modeset=1' "${PROC_CMDLINE}"; then
+            log "Verified kernel parameter nvidia-drm.modeset=1 is active"
+            add_summary "NVIDIA Wayland modeset: active"
+        else
+            log "WARNING: NVIDIA GPU detected but nvidia-drm.modeset=1 is not present in ${PROC_CMDLINE}"
+            add_summary "NVIDIA Wayland modeset: WARNING missing in cmdline"
+        fi
+        log "PRIME offload available via /usr/bin/prime-run (__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only)"
+    fi
+    return 0
+}
+
+if detect_gpu; then
+    GPU_OK=1
+else
+    add_summary "GPU mode: WARNING detection failed"
+fi
+
+# 2. Waydroid / binderfs setup (independent step; binder_linux only as non-fatal fallback)
+setup_waydroid() {
+    log "Configuring Waydroid binderfs support"
+    if [[ "${DRY_RUN}" == "1" ]]; then
+        log "[DRY-RUN] Would check binderfs in ${PROC_FILESYSTEMS}, mount ${BINDERFS_DIR}, and enable waydroid-container.service"
+        add_summary "Waydroid/binderfs: dry-run"
+        return 0
+    fi
+
+    if ! grep -qw 'binder' "${PROC_FILESYSTEMS}" 2>/dev/null; then
+        log "INFO: 'binder' not listed in ${PROC_FILESYSTEMS}; attempting non-fatal modprobe binder_linux fallback"
+        modprobe binder_linux 2>/dev/null || log "WARNING: modprobe binder_linux unavailable (expected if binder is built-in or absent)"
+    fi
+
+    mkdir -p "${BINDERFS_DIR}" || return 1
+    if ! mountpoint -q "${BINDERFS_DIR}" 2>/dev/null; then
+        mount -t binder binder "${BINDERFS_DIR}" || return 1
+        log "Mounted binderfs at ${BINDERFS_DIR}"
+    else
+        log "binderfs already mounted at ${BINDERFS_DIR}"
+    fi
+
+    systemctl enable --now waydroid-container.service || return 1
+    log "Enabled waydroid-container.service"
+    add_summary "Waydroid/binderfs: configured"
+}
+
+if ! setup_waydroid; then
+    log "WARNING: Waydroid/binderfs setup failed; continuing with remaining steps"
+    add_summary "Waydroid/binderfs: WARNING failed"
+fi
+
+# 3. ProtonUp-Qt via Flatpak (independent step)
+setup_protonup() {
+    log "Ensuring Flathub remote and ProtonUp-Qt Flatpak (net.davidotek.pupgui2)"
+    if [[ "${DRY_RUN}" == "1" ]]; then
+        log "[DRY-RUN] Would enable Flathub remote and install Flatpak net.davidotek.pupgui2"
+        add_summary "ProtonUp-Qt Flatpak: dry-run"
+        return 0
+    fi
+
+    flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo || return 1
+    flatpak install -y --noninteractive flathub net.davidotek.pupgui2 || return 1
+    log "ProtonUp-Qt (net.davidotek.pupgui2) installed via Flatpak"
+    add_summary "ProtonUp-Qt Flatpak: installed"
+}
+
+if ! setup_protonup; then
+    log "WARNING: ProtonUp-Qt Flatpak installation failed; continuing with remaining steps"
+    add_summary "ProtonUp-Qt Flatpak: WARNING failed"
+fi
+
+# 4. Antigravity Hub installation (required step; independent from prior failures, no rpm-ostree)
+setup_antigravity_hub() {
+    local script_dir updater_bin
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    updater_bin="${script_dir}/otelax-update-antigravity"
+    if [[ ! -x "${updater_bin}" ]]; then
+        updater_bin="/usr/bin/otelax-update-antigravity"
+    fi
+
+    log "Installing/updating Antigravity Hub via ${updater_bin}"
+    local updater_args=()
+    if [[ "${DRY_RUN}" == "1" ]]; then
+        updater_args+=(--dry-run)
+    fi
+
+    "${updater_bin}" "${updater_args[@]}"
+}
+
+if setup_antigravity_hub; then
+    ANTIGRAVITY_OK=1
+    add_summary "Antigravity Hub: ready (/usr/bin/antigravity-hub)"
+else
+    log "WARNING: Antigravity Hub installation failed; firstboot will retry on next boot"
+    add_summary "Antigravity Hub: WARNING failed"
+fi
+
+# 5. Mark first-boot completion ONLY if required steps (GPU detection + Antigravity Hub) succeeded
+if [[ "${DRY_RUN}" == "1" ]]; then
+    log "[DRY-RUN] Skipping creation of ${DONE_FILE}"
+elif [[ "${GPU_OK}" == "1" ]] && [[ "${ANTIGRAVITY_OK}" == "1" ]]; then
+    mkdir -p "${STATE_DIR}"
+    date -u '+%Y-%m-%dT%H:%M:%SZ' > "${DONE_FILE}"
+    log "Marked first-boot complete at ${DONE_FILE}"
+else
+    log "WARNING: Required steps did not all succeed (GPU_OK=${GPU_OK}, ANTIGRAVITY_OK=${ANTIGRAVITY_OK}); ${DONE_FILE} not created"
+fi
+
+log "=== Otelax OS First-Boot Summary ==="
+for item in "${SUMMARY[@]}"; do
+    log " - ${item}"
+done
+
+if [[ "${DRY_RUN}" == "1" ]] || { [[ "${GPU_OK}" == "1" ]] && [[ "${ANTIGRAVITY_OK}" == "1" ]]; }; then
+    log "First-boot completed successfully"
+    exit 0
+fi
+
+log "ERROR: Required first-boot steps failed; service will retry on next boot"
+exit 1

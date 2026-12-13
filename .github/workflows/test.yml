@@ -1,0 +1,147 @@
+name: Test
+
+on:
+  workflow_run:
+    workflows: ["Build"]
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to test in GHCR"
+        required: false
+        default: "testing"
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: fudapy/otelaxos
+
+jobs:
+  unit-tests:
+    name: Unit Tests & ShellCheck
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Run ShellCheck on all scripts
+        run: |
+          shellcheck -x \
+            build_files/*.sh \
+            system_files/usr/bin/prime-run \
+            system_files/usr/bin/otelax-firstboot \
+            system_files/usr/bin/otelax-update-antigravity \
+            tests/test-firstboot-unit.sh \
+            tests/qemu-smoke-test.sh
+
+      - name: Run first-boot unit tests
+        run: ./tests/test-firstboot-unit.sh
+
+  qemu-smoke-test:
+    name: QEMU Boot & Smoke Test
+    needs: unit-tests
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      tested_digest: ${{ steps.target.outputs.digest }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Install QEMU, OVMF, skopeo and jq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf openssh-client skopeo jq
+
+      - name: Resolve immutable image digest
+        id: target
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_run" ]]; then
+            HEAD_SHA="${{ github.event.workflow_run.head_sha }}"
+            TAG="sha-${HEAD_SHA::7}"
+          else
+            TAG="${{ github.event.inputs.image_tag || 'testing' }}"
+          fi
+          DIGEST="$(skopeo inspect \
+            --creds "${GITHUB_ACTOR}:${GHCR_TOKEN}" \
+            "docker://${REGISTRY}/${IMAGE_NAME}:${TAG}" | jq -r '.Digest')"
+          if [[ -z "${DIGEST}" || "${DIGEST}" == "null" ]]; then
+            echo "ERROR: Could not resolve digest for ${TAG}" >&2
+            exit 1
+          fi
+          IMAGE_REF="${REGISTRY}/${IMAGE_NAME}@${DIGEST}"
+          echo "digest=${DIGEST}" >> "${GITHUB_OUTPUT}"
+          echo "image_ref=${IMAGE_REF}" >> "${GITHUB_OUTPUT}"
+          printf '%s\n' "${DIGEST}" > "${RUNNER_TEMP}/tested-digest.txt"
+          echo "Testing immutable reference: ${IMAGE_REF}"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull target image by digest into local storage
+        run: |
+          sudo podman pull "${{ steps.target.outputs.image_ref }}"
+
+      - name: Generate ephemeral root SSH key and bootc-image-builder config (test disk only)
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bib-out"
+          ssh-keygen -t ed25519 -N "" -f "${RUNNER_TEMP}/otelax-test-key"
+          PUB_KEY="$(cat "${RUNNER_TEMP}/otelax-test-key.pub")"
+          cat <<EOF > "${RUNNER_TEMP}/bib-config.toml"
+          [[customizations.user]]
+          name = "root"
+          key = "${PUB_KEY}"
+          EOF
+
+      - name: Build qcow2 image with bootc-image-builder using immutable digest
+        run: |
+          sudo podman run --rm -i --privileged --pull=newer \
+            --security-opt label=type:unconfined_t \
+            -v "${RUNNER_TEMP}/bib-config.toml:/config.toml:ro" \
+            -v "${RUNNER_TEMP}/bib-out:/output" \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type qcow2 \
+            --local \
+            "${{ steps.target.outputs.image_ref }}"
+
+      - name: Run QEMU smoke tests as root over SSH
+        env:
+          BOOT_TIMEOUT: "600"
+        run: |
+          ./tests/qemu-smoke-test.sh \
+            "${RUNNER_TEMP}/bib-out/qcow2/disk.qcow2" \
+            "${RUNNER_TEMP}/otelax-test-key" \
+            root
+
+      - name: Upload tested digest artifact for promotion
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-digest
+          path: ${{ runner.temp }}/tested-digest.txt
+          retention-days: 7
