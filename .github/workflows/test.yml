@@ -127,7 +127,7 @@ jobs:
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             quay.io/centos-bootc/bootc-image-builder:latest \
             --type qcow2 \
-            --local \
+            --rootfs ext4 \
             "${{ steps.target.outputs.image_ref }}"
 
       - name: Run QEMU smoke tests as root over SSH
