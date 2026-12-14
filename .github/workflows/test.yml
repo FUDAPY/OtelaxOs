@@ -122,6 +122,7 @@ jobs:
         run: |
           sudo podman run --rm -i --privileged --pull=newer \
             --security-opt label=type:unconfined_t \
+            --security-opt apparmor=unconfined \
             -v "${RUNNER_TEMP}/bib-config.toml:/config.toml:ro" \
             -v "${RUNNER_TEMP}/bib-out:/output" \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
