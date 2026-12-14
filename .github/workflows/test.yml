@@ -67,10 +67,10 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Install QEMU, OVMF, skopeo and jq
+      - name: Install QEMU, OVMF, cloud-image-utils, skopeo and jq
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 ovmf openssh-client skopeo jq
+          sudo apt-get install -y qemu-system-x86 qemu-utils ovmf cloud-image-utils openssh-client skopeo jq
 
       - name: Resolve immutable image digest
         id: target
@@ -106,7 +106,7 @@ jobs:
 
       - name: Generate ephemeral root SSH key and blueprint.toml (test disk only)
         run: |
-          mkdir -p "${RUNNER_TEMP}/ib-out"
+          mkdir -p "${RUNNER_TEMP}/ib-out" "${RUNNER_TEMP}/fedora-builder"
           ssh-keygen -t ed25519 -N "" -f "${RUNNER_TEMP}/otelax-test-key"
           PUB_KEY="$(cat "${RUNNER_TEMP}/otelax-test-key.pub")"
           cat <<EOF > "${RUNNER_TEMP}/blueprint.toml"
@@ -115,35 +115,132 @@ jobs:
           key = "${PUB_KEY}"
           EOF
 
-      # Ubuntu 24.04 restringe user namespaces; osbuild necesita crearlos para skopeo dentro de container-deploy.
-      - name: Build qcow2 image with image-builder-cli using immutable digest
+      # Official Fedora 45 Cloud Base image & SHA-256 from:
+      # https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-45-1.4-x86_64-CHECKSUM
+      - name: Build qcow2 inside official Fedora 45 Cloud KVM VM
+        env:
+          FEDORA_CLOUD_URL: "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
+          FEDORA_CLOUD_SHA256: "50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0"
+          IMAGE_REF: ${{ steps.target.outputs.image_ref }}
         run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          docker run --rm --privileged \
-            -v "${RUNNER_TEMP}/blueprint.toml:/config/blueprint.toml:ro" \
-            -v "${RUNNER_TEMP}/ib-out:/output" \
-            -v "${HOME}/.docker/config.json:/root/.docker/config.json:ro" \
+          set -euo pipefail
+          BDIR="${RUNNER_TEMP}/fedora-builder"
+          BASE_IMG="${BDIR}/fedora-45-cloud.qcow2"
+          SEED_ISO="${BDIR}/seed.iso"
+          SSH_KEY="${RUNNER_TEMP}/otelax-test-key"
+          PUB_KEY="$(cat "${SSH_KEY}.pub")"
+          BUILDER_PORT=2223
+          QEMU_PID=""
+
+          cleanup() {
+            if [[ -n "${QEMU_PID}" ]]; then
+              sudo kill "${QEMU_PID}" 2>/dev/null || true
+              wait "${QEMU_PID}" 2>/dev/null || true
+            fi
+            rm -rf "${BDIR}"
+          }
+          trap cleanup EXIT
+
+          echo "==> Downloading official Fedora 45 Cloud Base image"
+          curl -fsSL -o "${BASE_IMG}" "${FEDORA_CLOUD_URL}"
+          echo "${FEDORA_CLOUD_SHA256}  ${BASE_IMG}" | sha256sum -c -
+          qemu-img resize "${BASE_IMG}" 45G
+
+          cat <<EOF > "${BDIR}/user-data"
+          #cloud-config
+          disable_root: false
+          ssh_authorized_keys:
+            - ${PUB_KEY}
+          runcmd:
+            - growpart /dev/vda 4 || true
+            - btrfs filesystem resize max / || resize2fs /dev/vda4 || true
+          EOF
+          printf 'instance-id: otelax-builder\nlocal-hostname: otelax-builder\n' > "${BDIR}/meta-data"
+          cloud-localds "${SEED_ISO}" "${BDIR}/user-data" "${BDIR}/meta-data"
+
+          ACCEL_ARGS=(-accel tcg -cpu max)
+          if [[ -e /dev/kvm ]]; then
+            ACCEL_ARGS=(-enable-kvm -cpu host)
+          fi
+
+          echo "==> Booting Fedora 45 builder VM (port ${BUILDER_PORT})"
+          sudo qemu-system-x86_64 \
+            "${ACCEL_ARGS[@]}" \
+            -m 8192 \
+            -smp 4 \
+            -display none \
+            -serial "file:${BDIR}/serial.log" \
+            -drive "file=${BASE_IMG},format=qcow2,if=virtio" \
+            -drive "file=${SEED_ISO},format=raw,if=virtio" \
+            -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${BUILDER_PORT}-:22" \
+            -device virtio-net-pci,netdev=net0 &
+          QEMU_PID=$!
+
+          SSH_OPTS=(
+            -i "${SSH_KEY}"
+            -p "${BUILDER_PORT}"
+            -o StrictHostKeyChecking=no
+            -o UserKnownHostsFile=/dev/null
+            -o ConnectTimeout=5
+            -o BatchMode=yes
+          )
+
+          ELAPSED=0
+          while ! ssh "${SSH_OPTS[@]}" root@127.0.0.1 "true" >/dev/null 2>&1; do
+            if [[ "${ELAPSED}" -ge 300 ]]; then
+              echo "ERROR: Timed out waiting for Fedora 45 builder VM SSH" >&2
+              tail -n 40 "${BDIR}/serial.log" >&2 || true
+              exit 1
+            fi
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+          done
+          echo "==> Fedora 45 builder VM SSH ready (${ELAPSED}s)"
+
+          ssh "${SSH_OPTS[@]}" root@127.0.0.1 "mkdir -p /root/builder/output && dnf install -y podman"
+          scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "${RUNNER_TEMP}/blueprint.toml" root@127.0.0.1:/root/builder/blueprint.toml
+          if [[ -f "${HOME}/.docker/config.json" ]]; then
+            scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+              "${HOME}/.docker/config.json" root@127.0.0.1:/root/builder/auth.json
+          fi
+
+          echo "==> Running image-builder-cli inside Fedora 45 VM"
+          ssh "${SSH_OPTS[@]}" root@127.0.0.1 "bash -euo pipefail -s" "${IMAGE_REF}" <<'REMOTE_EOF'
+          IMAGE_REF="$1"
+          AUTH_MOUNT=()
+          if [[ -f /root/builder/auth.json ]]; then
+            AUTH_MOUNT=(-v /root/builder/auth.json:/root/.docker/config.json:ro)
+          fi
+          podman run --rm --privileged \
+            -v /root/builder/blueprint.toml:/config/blueprint.toml:ro \
+            -v /root/builder/output:/output \
+            "${AUTH_MOUNT[@]}" \
             ghcr.io/osbuild/image-builder-cli:latest \
             build qcow2 \
             --blueprint /config/blueprint.toml \
-            --bootc-ref "${{ steps.target.outputs.image_ref }}" \
+            --bootc-ref "${IMAGE_REF}" \
             --bootc-default-fs ext4 \
             --bootc-pull-container \
             --output-dir /output
+          REMOTE_EOF
+
+          REMOTE_QCOW2="$(ssh "${SSH_OPTS[@]}" root@127.0.0.1 "find /root/builder/output -type f -name '*.qcow2' | head -n 1")"
+          if [[ -z "${REMOTE_QCOW2}" ]]; then
+            echo "ERROR: No .qcow2 file generated inside Fedora 45 builder VM" >&2
+            ssh "${SSH_OPTS[@]}" root@127.0.0.1 "find /root/builder/output -maxdepth 4" >&2 || true
+            exit 1
+          fi
+          echo "==> Copying generated qcow2 from Fedora 45 VM: ${REMOTE_QCOW2}"
+          scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "root@127.0.0.1:${REMOTE_QCOW2}" "${RUNNER_TEMP}/ib-out/disk.qcow2"
 
       - name: Run QEMU smoke tests as root over SSH
         env:
           BOOT_TIMEOUT: "600"
         run: |
-          QCOW2_PATH="$(find "${RUNNER_TEMP}/ib-out" -type f -name '*.qcow2' | head -n 1)"
-          if [[ -z "${QCOW2_PATH}" ]]; then
-            echo "ERROR: No .qcow2 file generated under ${RUNNER_TEMP}/ib-out" >&2
-            find "${RUNNER_TEMP}/ib-out" -maxdepth 4 >&2 || true
-            exit 1
-          fi
-          echo "Using generated qcow2: ${QCOW2_PATH}"
           ./tests/qemu-smoke-test.sh \
-            "${QCOW2_PATH}" \
+            "${RUNNER_TEMP}/ib-out/disk.qcow2" \
             "${RUNNER_TEMP}/otelax-test-key" \
             root
 
