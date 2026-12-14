@@ -115,9 +115,12 @@ jobs:
           key = "${PUB_KEY}"
           EOF
 
+      # osbuild necesita crear user namespaces para skopeo dentro del contenedor; el runner de Ubuntu bloquea esto por AppArmor y seccomp.
       - name: Build qcow2 image with image-builder-cli using immutable digest
         run: |
           docker run --rm --privileged \
+            --security-opt apparmor=unconfined \
+            --security-opt seccomp=unconfined \
             -v "${RUNNER_TEMP}/blueprint.toml:/config/blueprint.toml:ro" \
             -v "${RUNNER_TEMP}/ib-out:/output" \
             -v "${HOME}/.docker/config.json:/root/.docker/config.json:ro" \
