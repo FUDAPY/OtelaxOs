@@ -115,17 +115,21 @@ jobs:
           key = "${PUB_KEY}"
           EOF
 
-      # osbuild necesita crear user namespaces para skopeo dentro del contenedor; el runner de Ubuntu bloquea esto por AppArmor y seccomp.
+      - name: Verify /dev/kvm availability on runner
+        run: |
+          test -c /dev/kvm || { echo "ERROR: /dev/kvm no disponible en el runner" >&2; exit 1; }
+
+      # --in-vm ejecuta osbuild en una VM con KVM para evitar user namespaces anidados, que el runner bloquea.
       - name: Build qcow2 image with image-builder-cli using immutable digest
         run: |
           docker run --rm --privileged \
-            --security-opt apparmor=unconfined \
-            --security-opt seccomp=unconfined \
+            --device /dev/kvm \
             -v "${RUNNER_TEMP}/blueprint.toml:/config/blueprint.toml:ro" \
             -v "${RUNNER_TEMP}/ib-out:/output" \
             -v "${HOME}/.docker/config.json:/root/.docker/config.json:ro" \
             ghcr.io/osbuild/image-builder-cli:latest \
             build qcow2 \
+            --in-vm \
             --blueprint /config/blueprint.toml \
             --bootc-ref "${{ steps.target.outputs.image_ref }}" \
             --bootc-default-fs ext4 \
