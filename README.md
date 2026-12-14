@@ -143,14 +143,6 @@ Abre un issue en `https://github.com/FUDAPY/OtelaxOs/issues` incluyendo:
 
 ---
 
-## 📚 Documentación
-
-- [SPEC.md](SPEC.md) — Especificación técnica completa, decisiones obligatorias y verificaciones upstream.
-- [tasks/plan.md](tasks/plan.md) — Plan de implementación por fases y criterios de salida.
-- [tasks/todo.md](tasks/todo.md) — Lista de tareas ejecutadas y auditoría de calidad de 5 ejes.
-
----
-
 ## ⚖️ Licencia y avisos
 
 - **Licencia de Otelax OS:** Ver [LICENSE](LICENSE).
