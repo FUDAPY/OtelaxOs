@@ -96,6 +96,7 @@ jobs:
           printf '%s\n' "${DIGEST}" > "${RUNNER_TEMP}/tested-digest.txt"
           echo "Testing immutable reference: ${IMAGE_REF}"
 
+      # Login to GHCR with GITHUB_TOKEN so --bootc-pull-container can pull private packages if needed
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -103,40 +104,44 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull target image by digest into local storage
+      - name: Generate ephemeral root SSH key and blueprint.toml (test disk only)
         run: |
-          sudo podman pull "${{ steps.target.outputs.image_ref }}"
-
-      - name: Generate ephemeral root SSH key and bootc-image-builder config (test disk only)
-        run: |
-          mkdir -p "${RUNNER_TEMP}/bib-out"
+          mkdir -p "${RUNNER_TEMP}/ib-out"
           ssh-keygen -t ed25519 -N "" -f "${RUNNER_TEMP}/otelax-test-key"
           PUB_KEY="$(cat "${RUNNER_TEMP}/otelax-test-key.pub")"
-          cat <<EOF > "${RUNNER_TEMP}/bib-config.toml"
+          cat <<EOF > "${RUNNER_TEMP}/blueprint.toml"
           [[customizations.user]]
           name = "root"
           key = "${PUB_KEY}"
           EOF
 
-      - name: Build qcow2 image with bootc-image-builder using immutable digest
+      - name: Build qcow2 image with image-builder-cli using immutable digest
         run: |
-          sudo podman run --rm -i --privileged --pull=newer \
-            --security-opt label=type:unconfined_t \
-            --security-opt apparmor=unconfined \
-            -v "${RUNNER_TEMP}/bib-config.toml:/config.toml:ro" \
-            -v "${RUNNER_TEMP}/bib-out:/output" \
-            -v /var/lib/containers/storage:/var/lib/containers/storage \
-            quay.io/centos-bootc/bootc-image-builder:latest \
-            --type qcow2 \
-            --rootfs ext4 \
-            "${{ steps.target.outputs.image_ref }}"
+          docker run --rm --privileged \
+            -v "${RUNNER_TEMP}/blueprint.toml:/config/blueprint.toml:ro" \
+            -v "${RUNNER_TEMP}/ib-out:/output" \
+            -v "${HOME}/.docker/config.json:/root/.docker/config.json:ro" \
+            ghcr.io/osbuild/image-builder-cli:latest \
+            build qcow2 \
+            --blueprint /config/blueprint.toml \
+            --bootc-ref "${{ steps.target.outputs.image_ref }}" \
+            --bootc-default-fs ext4 \
+            --bootc-pull-container \
+            --output-dir /output
 
       - name: Run QEMU smoke tests as root over SSH
         env:
           BOOT_TIMEOUT: "600"
         run: |
+          QCOW2_PATH="$(find "${RUNNER_TEMP}/ib-out" -type f -name '*.qcow2' | head -n 1)"
+          if [[ -z "${QCOW2_PATH}" ]]; then
+            echo "ERROR: No .qcow2 file generated under ${RUNNER_TEMP}/ib-out" >&2
+            find "${RUNNER_TEMP}/ib-out" -maxdepth 4 >&2 || true
+            exit 1
+          fi
+          echo "Using generated qcow2: ${QCOW2_PATH}"
           ./tests/qemu-smoke-test.sh \
-            "${RUNNER_TEMP}/bib-out/qcow2/disk.qcow2" \
+            "${QCOW2_PATH}" \
             "${RUNNER_TEMP}/otelax-test-key" \
             root
 
