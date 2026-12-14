@@ -115,21 +115,16 @@ jobs:
           key = "${PUB_KEY}"
           EOF
 
-      - name: Verify /dev/kvm availability on runner
-        run: |
-          test -c /dev/kvm || { echo "ERROR: /dev/kvm no disponible en el runner" >&2; exit 1; }
-
-      # --in-vm ejecuta osbuild en una VM con KVM para evitar user namespaces anidados, que el runner bloquea.
+      # Ubuntu 24.04 restringe user namespaces; osbuild necesita crearlos para skopeo dentro de container-deploy.
       - name: Build qcow2 image with image-builder-cli using immutable digest
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           docker run --rm --privileged \
-            --device /dev/kvm \
             -v "${RUNNER_TEMP}/blueprint.toml:/config/blueprint.toml:ro" \
             -v "${RUNNER_TEMP}/ib-out:/output" \
             -v "${HOME}/.docker/config.json:/root/.docker/config.json:ro" \
             ghcr.io/osbuild/image-builder-cli:latest \
             build qcow2 \
-            --in-vm \
             --blueprint /config/blueprint.toml \
             --bootc-ref "${{ steps.target.outputs.image_ref }}" \
             --bootc-default-fs ext4 \
