@@ -23,19 +23,20 @@ RUN chmod 0755 /usr/bin/prime-run /usr/bin/otelax-firstboot /usr/bin/otelax-upda
 # Symlink for Antigravity Hub (installed to /var/opt/antigravity on first boot; no proprietary binary in image)
 RUN ln -sfn /var/opt/antigravity/antigravity-hub /usr/bin/antigravity-hub
 
+# Copy build scripts into container (avoids SELinux user_home_t bind mount denial)
+COPY build_files /ctx/build_files
+RUN chmod 0755 /ctx/build_files/*.sh
+
 # Phase 2: Configure repositories
-RUN --mount=type=bind,source=build_files,target=/ctx/build_files \
-    FEDORA_VERSION="${FEDORA_VERSION}" \
+RUN FEDORA_VERSION="${FEDORA_VERSION}" \
     HYPRLAND_COPR="${HYPRLAND_COPR}" \
     /ctx/build_files/01-repos.sh
 
 # Phase 3: Install packages (including prebuilt NVIDIA kmods) and configure system services
-RUN --mount=type=bind,source=build_files,target=/ctx/build_files \
-    FEDORA_VERSION="${FEDORA_VERSION}" \
+RUN FEDORA_VERSION="${FEDORA_VERSION}" \
     HYPRLAND_VERSION="${HYPRLAND_VERSION}" \
     /ctx/build_files/02-packages.sh && \
     /ctx/build_files/03-services.sh
 
 # Final cleanup and bootc container lint (always last)
-RUN --mount=type=bind,source=build_files,target=/ctx/build_files \
-    /ctx/build_files/04-cleanup.sh
+RUN /ctx/build_files/04-cleanup.sh

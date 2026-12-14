@@ -11,6 +11,7 @@ default:
 build:
     podman build \
         --pull=newer \
+        --http-proxy=false \
         --build-arg FEDORA_VERSION={{fedora_version}} \
         --build-arg HYPRLAND_COPR={{hyprland_copr}} \
         --build-arg HYPRLAND_VERSION={{hyprland_version}} \

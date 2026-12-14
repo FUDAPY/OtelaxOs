@@ -16,9 +16,9 @@ if [[ ! -d "${AKMODS_DIR}" ]]; then
     exit 1
 fi
 
-mapfile -t NVIDIA_KMOD_RPMS < <(find "${AKMODS_DIR}" -type f -name 'kmod-nvidia-open*.rpm' | sort)
+mapfile -t NVIDIA_KMOD_RPMS < <(find "${AKMODS_DIR}" -type f -name 'kmod-nvidia-*.rpm' | sort)
 if [[ ${#NVIDIA_KMOD_RPMS[@]} -eq 0 ]]; then
-    echo "ERROR: No kmod-nvidia-open RPMs found under ${AKMODS_DIR}." >&2
+    echo "ERROR: No kmod-nvidia-*.rpm files found under ${AKMODS_DIR}." >&2
     exit 1
 fi
 
@@ -27,11 +27,29 @@ if [[ ${#NVIDIA_ADDON_RPMS[@]} -gt 0 ]]; then
     "${DNF_CMD}" install -y "${NVIDIA_ADDON_RPMS[@]}"
 fi
 
+mapfile -t NVIDIA_USERSPACE_RPMS < <(
+    find "${AKMODS_DIR}/nvidia" -type f \( \
+        -name 'nvidia-driver-*.rpm' -o \
+        -name 'nvidia-kmod-common-*.rpm' -o \
+        -name 'nvidia-modprobe-*.rpm' -o \
+        -name 'nvidia-persistenced-*.rpm' -o \
+        -name 'nvidia-settings-*.rpm' -o \
+        -name 'nvidia-libXNVCtrl-*.rpm' -o \
+        -name 'libnvidia-fbc-*.rpm' -o \
+        -name 'xorg-x11-nvidia-*.rpm' \
+    \) | sort
+)
+if [[ ${#NVIDIA_USERSPACE_RPMS[@]} -eq 0 ]]; then
+    echo "ERROR: No NVIDIA userspace RPMs found under ${AKMODS_DIR}/nvidia." >&2
+    exit 1
+fi
+
+echo "==> [02-packages] Installing NVIDIA RPMs from ${AKMODS_DIR}:"
+printf '    %s\n' "${NVIDIA_KMOD_RPMS[@]}" "${NVIDIA_USERSPACE_RPMS[@]}"
+
 "${DNF_CMD}" install -y \
     "${NVIDIA_KMOD_RPMS[@]}" \
-    xorg-x11-drv-nvidia \
-    xorg-x11-drv-nvidia-cuda-libs \
-    xorg-x11-drv-nvidia-libs.i686 \
+    "${NVIDIA_USERSPACE_RPMS[@]}" \
     libva-nvidia-driver
 
 # Remove staged akmods RPMs immediately after installation
