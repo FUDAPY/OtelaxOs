@@ -48,20 +48,23 @@ else
     BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"
 fi
 
-# Locate OVMF UEFI firmware if available
-OVMF_ARGS=()
-for ovmf_path in \
-    /usr/share/OVMF/OVMF_CODE_4M.fd \
-    /usr/share/OVMF/OVMF_CODE.fd \
-    /usr/share/edk2/ovmf/OVMF_CODE.fd; do
-    if [[ -f "${ovmf_path}" ]]; then
-        OVMF_ARGS=(-bios "${ovmf_path}")
-        break
-    fi
-done
+# Locate OVMF UEFI firmware (code readonly + writable per-run copy of VARS)
+OVMF_CODE="${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}"
+OVMF_VARS="${OVMF_VARS:-/usr/share/OVMF/OVMF_VARS_4M.fd}"
+
+if [[ ! -f "${OVMF_CODE}" ]]; then
+    echo "ERROR: UEFI firmware code file not found: ${OVMF_CODE}" >&2
+    exit 1
+fi
+if [[ ! -f "${OVMF_VARS}" ]]; then
+    echo "ERROR: UEFI firmware vars file not found: ${OVMF_VARS}" >&2
+    exit 1
+fi
 
 WORK_DIR="$(mktemp -d)"
 SERIAL_LOG="${WORK_DIR}/serial.log"
+OVMF_VARS_COPY="${WORK_DIR}/OVMF_VARS_4M.fd"
+cp "${OVMF_VARS}" "${OVMF_VARS_COPY}"
 QEMU_PID=""
 
 cleanup() {
@@ -75,8 +78,10 @@ trap cleanup EXIT
 
 echo "==> [qemu-smoke] Booting ${QCOW2_IMAGE} (timeout=${BOOT_TIMEOUT}s, ssh_port=${SSH_PORT})"
 "${QEMU_BIN}" \
+    -machine q35 \
     "${ACCEL_ARGS[@]}" \
-    "${OVMF_ARGS[@]}" \
+    -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
+    -drive "if=pflash,format=raw,file=${OVMF_VARS_COPY}" \
     -m "${QEMU_MEM}" \
     -smp "${QEMU_CPUS}" \
     -display none \

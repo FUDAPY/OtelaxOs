@@ -235,6 +235,15 @@ jobs:
           scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "root@127.0.0.1:${REMOTE_QCOW2}" "${RUNNER_TEMP}/ib-out/disk.qcow2"
 
+      # El smoke test corre como usuario no-root (runner) y necesita acceso rw a /dev/kvm para usar aceleración KVM en QEMU.
+      - name: Enable /dev/kvm access for runner user
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          fi
+
       - name: Run QEMU smoke tests as root over SSH
         env:
           BOOT_TIMEOUT: "600"
