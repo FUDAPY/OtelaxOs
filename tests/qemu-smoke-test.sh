@@ -148,18 +148,36 @@ else
 fi
 echo "==> [qemu-smoke] PASS: otelax-firstboot --dry-run succeeded"
 
-# 4. Verify Hyprland starts cleanly in headless mode
-echo "==> [qemu-smoke] Testing Hyprland headless startup"
+# 4. Verify Hyprland starts cleanly in headless mode as an unprivileged user
+echo "==> [qemu-smoke] Testing Hyprland headless startup (unprivileged user: smoketest)"
 run_ssh_script <<'REMOTE_EOF'
-export XDG_RUNTIME_DIR=/tmp/hypr-smoke-runtime
-mkdir -p "${XDG_RUNTIME_DIR}"
-chmod 0700 "${XDG_RUNTIME_DIR}"
-export WLR_BACKENDS=headless
-export AQ_BACKEND=headless
-export LIBGL_ALWAYS_SOFTWARE=1
+if ! id smoketest >/dev/null 2>&1; then
+    if ! useradd -m smoketest; then
+        echo "ERROR: Failed to create temporary unprivileged user 'smoketest'" >&2
+        exit 1
+    fi
+fi
+
+SMOKE_UID="$(id -u smoketest 2>/dev/null || true)"
+SMOKE_GID="$(id -g smoketest 2>/dev/null || true)"
+if [[ -z "${SMOKE_UID}" ]] || [[ -z "${SMOKE_GID}" ]]; then
+    echo "ERROR: Unprivileged user 'smoketest' does not exist after useradd" >&2
+    exit 1
+fi
+
+SMOKE_RUNTIME_DIR="/run/user/${SMOKE_UID}"
+mkdir -p "${SMOKE_RUNTIME_DIR}"
+chown "${SMOKE_UID}:${SMOKE_GID}" "${SMOKE_RUNTIME_DIR}"
+chmod 0700 "${SMOKE_RUNTIME_DIR}"
 
 rc=0
-timeout 10s Hyprland --config /etc/skel/.config/hypr/hyprland.conf >/tmp/hypr-smoke.log 2>&1 || rc=$?
+runuser -u smoketest -- env \
+    HOME=/home/smoketest \
+    XDG_RUNTIME_DIR="${SMOKE_RUNTIME_DIR}" \
+    WLR_BACKENDS=headless \
+    AQ_BACKEND=headless \
+    LIBGL_ALWAYS_SOFTWARE=1 \
+    timeout 10s Hyprland --config /etc/skel/.config/hypr/hyprland.conf >/tmp/hypr-smoke.log 2>&1 || rc=$?
 # Exit code 124 (timeout) means Hyprland stayed running cleanly for 10 seconds
 if [[ "${rc}" -ne 0 && "${rc}" -ne 124 ]]; then
     echo "Hyprland failed with exit code ${rc}" >&2
