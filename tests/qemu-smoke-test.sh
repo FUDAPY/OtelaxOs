@@ -85,6 +85,7 @@ echo "==> [qemu-smoke] Booting ${QCOW2_IMAGE} (timeout=${BOOT_TIMEOUT}s, ssh_por
     -m "${QEMU_MEM}" \
     -smp "${QEMU_CPUS}" \
     -display none \
+    -device virtio-gpu-pci \
     -serial "file:${SERIAL_LOG}" \
     -drive "file=${QCOW2_IMAGE},format=qcow2,if=virtio" \
     -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22" \
@@ -165,23 +166,39 @@ if [[ -z "${SMOKE_UID}" ]] || [[ -z "${SMOKE_GID}" ]]; then
     exit 1
 fi
 
+# Grant access to /dev/dri DRM nodes when running outside a logind seat
+for grp in video render; do
+    if getent group "${grp}" >/dev/null 2>&1; then
+        usermod -aG "${grp}" smoketest
+    fi
+done
+
 SMOKE_RUNTIME_DIR="/run/user/${SMOKE_UID}"
 mkdir -p "${SMOKE_RUNTIME_DIR}"
 chown "${SMOKE_UID}:${SMOKE_GID}" "${SMOKE_RUNTIME_DIR}"
 chmod 0700 "${SMOKE_RUNTIME_DIR}"
 
+# Hyprland 0.57 uses Aquamarine (not wlroots): WLR_BACKENDS/AQ_BACKEND are not used.
+# Hyprland always requests AQ_BACKEND_HEADLESS + AQ_BACKEND_DRM and needs a DRM device
+# (virtio-gpu-pci) for CGBMAllocator. Enable AQ_TRACE=1 for full backend diagnostics.
 rc=0
 runuser -u smoketest -- env \
     HOME=/home/smoketest \
     XDG_RUNTIME_DIR="${SMOKE_RUNTIME_DIR}" \
-    WLR_BACKENDS=headless \
-    AQ_BACKEND=headless \
+    AQ_TRACE=1 \
     LIBGL_ALWAYS_SOFTWARE=1 \
     timeout 10s Hyprland --config /etc/skel/.config/hypr/hyprland.conf >/tmp/hypr-smoke.log 2>&1 || rc=$?
 # Exit code 124 (timeout) means Hyprland stayed running cleanly for 10 seconds
 if [[ "${rc}" -ne 0 && "${rc}" -ne 124 ]]; then
     echo "Hyprland failed with exit code ${rc}" >&2
+    echo "--- /tmp/hypr-smoke.log (last 40 lines) ---" >&2
     tail -n 40 /tmp/hypr-smoke.log >&2 || true
+    for hlog in "${SMOKE_RUNTIME_DIR}"/hypr/*/hyprland.log; do
+        if [[ -f "${hlog}" ]]; then
+            echo "--- ${hlog} (last 80 lines) ---" >&2
+            tail -n 80 "${hlog}" >&2 || true
+        fi
+    done
     exit 1
 fi
 REMOTE_EOF
