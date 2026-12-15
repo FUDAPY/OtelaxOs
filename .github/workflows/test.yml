@@ -104,7 +104,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Solo en el disco de prueba de CI: habilita sshd para el smoke test. No se aplica a la imagen de producción.
       - name: Generate ephemeral root SSH key and blueprint.toml (test disk only)
         run: |
           mkdir -p "${RUNNER_TEMP}/ib-out" "${RUNNER_TEMP}/fedora-builder"
@@ -114,13 +113,11 @@ jobs:
           [[customizations.user]]
           name = "root"
           key = "${PUB_KEY}"
-
-          [customizations.services]
-          enabled = ["sshd"]
           EOF
 
       # Official Fedora 45 Cloud Base image & SHA-256 from:
       # https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-45-1.4-x86_64-CHECKSUM
+      # CI-only: capa efímera con sshd para smoke test. La imagen de producción no se modifica y tested-digest apunta al digest de producción.
       - name: Build qcow2 inside official Fedora 45 Cloud KVM VM
         env:
           FEDORA_CLOUD_URL: "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
@@ -209,23 +206,37 @@ jobs:
               "${HOME}/.docker/config.json" root@127.0.0.1:/root/builder/auth.json
           fi
 
-          echo "==> Running image-builder-cli inside Fedora 45 VM"
+          echo "==> Building ephemeral CI-only sshd layer and running image-builder-cli inside Fedora 45 VM"
           ssh "${SSH_OPTS[@]}" root@127.0.0.1 "bash -euo pipefail -s" "${IMAGE_REF}" <<'REMOTE_EOF'
           IMAGE_REF="$1"
-          AUTH_MOUNT=()
+          AUTH_ARGS=()
           if [[ -f /root/builder/auth.json ]]; then
-            AUTH_MOUNT=(-v /root/builder/auth.json:/root/.docker/config.json:ro)
+            AUTH_ARGS=(--authfile /root/builder/auth.json)
           fi
+
+          cat > /root/builder/Containerfile <<EOF
+          FROM ${IMAGE_REF}
+          RUN systemctl enable sshd.service
+          EOF
+
+          podman build "${AUTH_ARGS[@]}" -t localhost/otelax-ci-test:latest -f /root/builder/Containerfile /root/builder
+
+          SSHD_STATE="$(podman run --rm localhost/otelax-ci-test:latest systemctl is-enabled sshd.service || true)"
+          if [[ "${SSHD_STATE}" != "enabled" ]]; then
+            echo "ERROR: Expected sshd.service to be enabled in ephemeral CI image, got '${SSHD_STATE}'" >&2
+            exit 1
+          fi
+          echo "==> Verified sshd.service is enabled in localhost/otelax-ci-test:latest"
+
           podman run --rm --privileged \
             -v /root/builder/blueprint.toml:/config/blueprint.toml:ro \
             -v /root/builder/output:/output \
-            "${AUTH_MOUNT[@]}" \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
             ghcr.io/osbuild/image-builder-cli:latest \
             build qcow2 \
             --blueprint /config/blueprint.toml \
-            --bootc-ref "${IMAGE_REF}" \
+            --bootc-ref localhost/otelax-ci-test:latest \
             --bootc-default-fs ext4 \
-            --bootc-pull-container \
             --output-dir /output
           REMOTE_EOF
 
