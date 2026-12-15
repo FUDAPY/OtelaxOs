@@ -167,7 +167,7 @@ mkdir -p /tmp/hypr-verify
 chown nobody:nobody /tmp/hypr-verify
 chmod 0700 /tmp/hypr-verify
 if ! out="$(runuser -u nobody -- env HOME=/tmp XDG_RUNTIME_DIR=/tmp/hypr-verify \
-    Hyprland --verify-config --config /etc/skel/.config/hypr/hyprland.conf 2>&1)"; then
+    Hyprland --verify-config --config /etc/skel/.config/hypr/hyprland.lua 2>&1)"; then
     echo "ERROR: Hyprland --verify-config failed:" >&2
     echo "${out}" >&2
     rm -rf /tmp/hypr-verify
