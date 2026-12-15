@@ -104,6 +104,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Solo en el disco de prueba de CI: habilita sshd para el smoke test. No se aplica a la imagen de producción.
       - name: Generate ephemeral root SSH key and blueprint.toml (test disk only)
         run: |
           mkdir -p "${RUNNER_TEMP}/ib-out" "${RUNNER_TEMP}/fedora-builder"
@@ -113,6 +114,9 @@ jobs:
           [[customizations.user]]
           name = "root"
           key = "${PUB_KEY}"
+
+          [customizations.services]
+          enabled = ["sshd"]
           EOF
 
       # Official Fedora 45 Cloud Base image & SHA-256 from:
