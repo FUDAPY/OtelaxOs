@@ -1,0 +1,175 @@
+name: Build Netinstall ISO
+
+on:
+  workflow_run:
+    workflows: ["Promote to Stable"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag for the output ISO filename"
+        required: false
+        default: "stable"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-iso:
+    name: Build & Smoke Test Netinstall ISO
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute ISO tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="stable-${GITHUB_SHA::7}"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "iso_name=otelax-os-${TAG}-x86_64.iso" >> "${GITHUB_OUTPUT}"
+
+      # Clean ISO (no serial console args) goes to /out for artifact upload.
+      # Ephemeral CI-only ISO with serial console args goes to /smoke for QEMU verification only.
+      - name: Build clean artifact ISO and ephemeral CI-only smoke ISO inside Fedora 45 container
+        env:
+          ISO_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/iso-out" "${RUNNER_TEMP}/iso-smoke"
+          docker run --rm \
+            -v "${PWD}:/work:ro" \
+            -v "${RUNNER_TEMP}/iso-out:/out" \
+            -v "${RUNNER_TEMP}/iso-smoke:/smoke" \
+            -w /work \
+            registry.fedoraproject.org/fedora:45 \
+            bash -euo pipefail -c '
+              dnf install -y --setopt=install_weak_deps=False \
+                curl lorax xorriso isomd5sum squashfs-tools pykickstart
+              BASE_CACHE="/tmp/fedora-45-netinst.iso"
+              BASE_ISO_CACHE="${BASE_CACHE}" EXTRA_CMDLINE="" \
+                bash ./scripts/build-iso.sh "'"${ISO_TAG}"'" /out
+              BASE_ISO_CACHE="${BASE_CACHE}" EXTRA_CMDLINE="console=tty0 console=ttyS0,115200n8" \
+                bash ./scripts/build-iso.sh "ci-smoke" /smoke
+            '
+          ls -lh "${RUNNER_TEMP}/iso-out/" "${RUNNER_TEMP}/iso-smoke/"
+
+      - name: Install QEMU and OVMF for ISO boot verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf
+
+      - name: Enable /dev/kvm access for runner user
+        run: |
+          if [[ -c /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -la /dev/kvm
+          else
+            echo "INFO: /dev/kvm not present on runner; QEMU will fall back to TCG."
+          fi
+
+      - name: Boot CI-only smoke ISO in QEMU and verify Anaconda + bootc kickstart recognition
+        env:
+          ISO_PATH: "${{ runner.temp }}/iso-smoke/otelax-os-ci-smoke-x86_64.iso"
+        run: |
+          set -euo pipefail
+          WORK_DIR="$(mktemp -d)"
+          SERIAL_LOG="${WORK_DIR}/serial.log"
+          OVMF_CODE="/usr/share/OVMF/OVMF_CODE_4M.fd"
+          OVMF_VARS="/usr/share/OVMF/OVMF_VARS_4M.fd"
+          OVMF_VARS_COPY="${WORK_DIR}/OVMF_VARS_4M.fd"
+          cp "${OVMF_VARS}" "${OVMF_VARS_COPY}"
+
+          ACCEL_ARGS=(-accel tcg -cpu max)
+          BOOT_WAIT=300
+          if [[ -r /dev/kvm ]] && [[ -w /dev/kvm ]]; then
+            echo "==> /dev/kvm available: using KVM acceleration"
+            ACCEL_ARGS=(-enable-kvm -cpu host)
+            BOOT_WAIT=180
+          fi
+
+          QEMU_PID=""
+          cleanup() {
+            if [[ -n "${QEMU_PID}" ]] && kill -0 "${QEMU_PID}" 2>/dev/null; then
+              kill "${QEMU_PID}" 2>/dev/null || true
+              wait "${QEMU_PID}" 2>/dev/null || true
+            fi
+            rm -rf "${WORK_DIR}"
+          }
+          trap cleanup EXIT
+
+          echo "==> Booting ${ISO_PATH} in QEMU (timeout=${BOOT_WAIT}s)"
+          qemu-system-x86_64 \
+            -machine q35 \
+            "${ACCEL_ARGS[@]}" \
+            -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
+            -drive "if=pflash,format=raw,file=${OVMF_VARS_COPY}" \
+            -m 4096 \
+            -smp 2 \
+            -display none \
+            -serial "file:${SERIAL_LOG}" \
+            -cdrom "${ISO_PATH}" \
+            -boot d \
+            -netdev user,id=net0 \
+            -device virtio-net-pci,netdev=net0 &
+          QEMU_PID=$!
+
+          ELAPSED=0
+          ANACONDA_SEEN=0
+          while [[ "${ELAPSED}" -lt "${BOOT_WAIT}" ]]; do
+            if ! kill -0 "${QEMU_PID}" 2>/dev/null; then
+              echo "ERROR: QEMU exited unexpectedly." >&2
+              tail -n 80 "${SERIAL_LOG}" >&2 || true
+              exit 1
+            fi
+            if [[ -f "${SERIAL_LOG}" ]]; then
+              if grep -qiE "unknown command.*bootc|KickstartError|KickstartParseError" "${SERIAL_LOG}"; then
+                echo "ERROR: Kickstart error detected in Anaconda serial log!" >&2
+                tail -n 80 "${SERIAL_LOG}" >&2 || true
+                exit 1
+              fi
+              if grep -qiE "Starting installer|anaconda|inst\.ks=|Welcome to Fedora" "${SERIAL_LOG}"; then
+                ANACONDA_SEEN=1
+                # Give Anaconda 20s more to parse kickstart and surface any bootc command error
+                sleep 20
+                if grep -qiE "unknown command.*bootc|KickstartError|KickstartParseError" "${SERIAL_LOG}"; then
+                  echo "ERROR: Kickstart error detected after Anaconda startup!" >&2
+                  tail -n 80 "${SERIAL_LOG}" >&2 || true
+                  exit 1
+                fi
+                break
+              fi
+            fi
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+          done
+
+          echo "=== Serial log tail (last 60 lines) ==="
+          tail -n 60 "${SERIAL_LOG}" || true
+
+          if [[ "${ANACONDA_SEEN}" -ne 1 ]]; then
+            echo "ERROR: Did not observe Anaconda startup in serial log within ${BOOT_WAIT}s." >&2
+            exit 1
+          fi
+          echo "==> PASS: ISO booted, Anaconda started, and no 'unknown command: bootc' error appeared."
+
+      - name: Upload netinstall ISO artifact (no public release yet)
+        uses: actions/upload-artifact@v4
+        with:
+          name: otelax-os-netinstall-iso
+          path: |
+            ${{ runner.temp }}/iso-out/${{ steps.meta.outputs.iso_name }}
+            ${{ runner.temp }}/iso-out/${{ steps.meta.outputs.iso_name }}.sha256
+          retention-days: 7
