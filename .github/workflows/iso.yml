@@ -39,34 +39,133 @@ jobs:
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
           echo "iso_name=otelax-os-${TAG}-x86_64.iso" >> "${GITHUB_OUTPUT}"
 
-      # Clean ISO (no serial console args) goes to /out for artifact upload.
-      # Ephemeral CI-only ISO with serial console args goes to /smoke for QEMU verification only.
-      - name: Build clean artifact ISO and ephemeral CI-only smoke ISO inside Fedora 45 container
-        env:
-          ISO_TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/iso-out" "${RUNNER_TEMP}/iso-smoke"
-          docker run --rm \
-            -v "${PWD}:/work:ro" \
-            -v "${RUNNER_TEMP}/iso-out:/out" \
-            -v "${RUNNER_TEMP}/iso-smoke:/smoke" \
-            -w /work \
-            registry.fedoraproject.org/fedora:45 \
-            bash -euo pipefail -c '
-              dnf install -y --setopt=install_weak_deps=False \
-                curl lorax xorriso isomd5sum squashfs-tools pykickstart
-              BASE_CACHE="/tmp/fedora-45-netinst.iso"
-              BASE_ISO_CACHE="${BASE_CACHE}" EXTRA_CMDLINE="" \
-                bash ./scripts/build-iso.sh "'"${ISO_TAG}"'" /out
-              BASE_ISO_CACHE="${BASE_CACHE}" EXTRA_CMDLINE="console=tty0 console=ttyS0,115200n8" \
-                bash ./scripts/build-iso.sh "ci-smoke" /smoke
-            '
-          ls -lh "${RUNNER_TEMP}/iso-out/" "${RUNNER_TEMP}/iso-smoke/"
-
-      - name: Install QEMU and OVMF for ISO boot verification
+      - name: Install QEMU, OVMF and cloud-image-utils
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 ovmf
+          sudo apt-get install -y qemu-system-x86 qemu-utils ovmf cloud-image-utils
+
+      - name: Generate ephemeral root SSH key for Fedora 45 builder VM
+        run: |
+          mkdir -p "${RUNNER_TEMP}/iso-out" "${RUNNER_TEMP}/iso-smoke" "${RUNNER_TEMP}/fedora-iso-builder"
+          ssh-keygen -t ed25519 -N "" -f "${RUNNER_TEMP}/otelax-iso-key"
+
+      # Official Fedora 45 Cloud Base image & SHA-256 from:
+      # https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-45-1.4-x86_64-CHECKSUM
+      # mkksiso requiere root para losetup en lorax 45.4; se ejecuta dentro de VM Fedora 45 para no usar --privileged.
+      # Clean ISO (no serial console args) goes to /out for artifact upload.
+      # Ephemeral CI-only ISO with serial console args goes to /smoke for QEMU verification only.
+      - name: Build clean artifact ISO and ephemeral CI-only smoke ISO inside Fedora 45 Cloud KVM VM
+        env:
+          FEDORA_CLOUD_URL: "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
+          FEDORA_CLOUD_SHA256: "50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0"
+          ISO_TAG: ${{ steps.meta.outputs.tag }}
+          ISO_NAME: ${{ steps.meta.outputs.iso_name }}
+        run: |
+          set -euo pipefail
+          BDIR="${RUNNER_TEMP}/fedora-iso-builder"
+          BASE_IMG="${BDIR}/fedora-45-cloud.qcow2"
+          SEED_ISO="${BDIR}/seed.iso"
+          SSH_KEY="${RUNNER_TEMP}/otelax-iso-key"
+          PUB_KEY="$(cat "${SSH_KEY}.pub")"
+          BUILDER_PORT=2224
+          QEMU_PID=""
+
+          cleanup() {
+            if [[ -n "${QEMU_PID}" ]]; then
+              sudo kill "${QEMU_PID}" 2>/dev/null || true
+              wait "${QEMU_PID}" 2>/dev/null || true
+            fi
+            rm -rf "${BDIR}"
+          }
+          trap cleanup EXIT
+
+          echo "==> Downloading official Fedora 45 Cloud Base image"
+          curl -fsSL -o "${BASE_IMG}" "${FEDORA_CLOUD_URL}"
+          echo "${FEDORA_CLOUD_SHA256}  ${BASE_IMG}" | sha256sum -c -
+          qemu-img resize "${BASE_IMG}" 20G
+
+          cat <<EOF > "${BDIR}/user-data"
+          #cloud-config
+          disable_root: false
+          ssh_authorized_keys:
+            - ${PUB_KEY}
+          runcmd:
+            - growpart /dev/vda 4 || true
+            - btrfs filesystem resize max / || resize2fs /dev/vda4 || true
+          EOF
+          printf 'instance-id: otelax-iso-builder\nlocal-hostname: otelax-iso-builder\n' > "${BDIR}/meta-data"
+          cloud-localds "${SEED_ISO}" "${BDIR}/user-data" "${BDIR}/meta-data"
+
+          ACCEL_ARGS=(-accel tcg -cpu max)
+          if [[ -e /dev/kvm ]]; then
+            ACCEL_ARGS=(-enable-kvm -cpu host)
+          fi
+
+          echo "==> Booting Fedora 45 ISO builder VM (port ${BUILDER_PORT})"
+          sudo qemu-system-x86_64 \
+            "${ACCEL_ARGS[@]}" \
+            -m 4096 \
+            -smp 4 \
+            -display none \
+            -serial "file:${BDIR}/serial.log" \
+            -drive "file=${BASE_IMG},format=qcow2,if=virtio" \
+            -drive "file=${SEED_ISO},format=raw,if=virtio" \
+            -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${BUILDER_PORT}-:22" \
+            -device virtio-net-pci,netdev=net0 &
+          QEMU_PID=$!
+
+          SSH_OPTS=(
+            -i "${SSH_KEY}"
+            -p "${BUILDER_PORT}"
+            -o StrictHostKeyChecking=no
+            -o UserKnownHostsFile=/dev/null
+            -o ConnectTimeout=5
+            -o BatchMode=yes
+          )
+
+          ELAPSED=0
+          while ! ssh "${SSH_OPTS[@]}" root@127.0.0.1 "true" >/dev/null 2>&1; do
+            if [[ "${ELAPSED}" -ge 300 ]]; then
+              echo "ERROR: Timed out waiting for Fedora 45 ISO builder VM SSH" >&2
+              tail -n 40 "${BDIR}/serial.log" >&2 || true
+              exit 1
+            fi
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+          done
+          echo "==> Fedora 45 ISO builder VM SSH ready (${ELAPSED}s)"
+
+          ssh "${SSH_OPTS[@]}" root@127.0.0.1 \
+            "mkdir -p /root/iso-work/kickstart /root/iso-work/scripts /root/iso-out /root/iso-smoke && \
+             dnf install -y --setopt=install_weak_deps=False \
+               curl lorax xorriso isomd5sum squashfs-tools pykickstart mtools dosfstools"
+
+          scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            kickstart/otelax.ks root@127.0.0.1:/root/iso-work/kickstart/otelax.ks
+          scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            scripts/build-iso.sh root@127.0.0.1:/root/iso-work/scripts/build-iso.sh
+
+          echo "==> Running scripts/build-iso.sh as root inside Fedora 45 VM"
+          ssh "${SSH_OPTS[@]}" root@127.0.0.1 "bash -euo pipefail -s" "${ISO_TAG}" <<'REMOTE_EOF'
+          ISO_TAG="$1"
+          cd /root/iso-work
+          chmod 0755 scripts/build-iso.sh
+          BASE_CACHE="/root/fedora-45-netinst.iso"
+          BASE_ISO_CACHE="${BASE_CACHE}" EXTRA_CMDLINE="" \
+            bash ./scripts/build-iso.sh "${ISO_TAG}" /root/iso-out
+          BASE_ISO_CACHE="${BASE_CACHE}" EXTRA_CMDLINE="console=tty0 console=ttyS0,115200n8" \
+            bash ./scripts/build-iso.sh "ci-smoke" /root/iso-smoke
+          REMOTE_EOF
+
+          echo "==> Copying generated ISOs from Fedora 45 VM back to runner"
+          scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "root@127.0.0.1:/root/iso-out/${ISO_NAME}" \
+            "root@127.0.0.1:/root/iso-out/${ISO_NAME}.sha256" \
+            "${RUNNER_TEMP}/iso-out/"
+          scp -i "${SSH_KEY}" -P "${BUILDER_PORT}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "root@127.0.0.1:/root/iso-smoke/otelax-os-ci-smoke-x86_64.iso" \
+            "${RUNNER_TEMP}/iso-smoke/"
+          ls -lh "${RUNNER_TEMP}/iso-out/" "${RUNNER_TEMP}/iso-smoke/"
 
       - name: Enable /dev/kvm access for runner user
         run: |
