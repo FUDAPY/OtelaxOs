@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=JAJOGUA
+GenericName=Software Store
+Comment=Install and manage Flathub applications on Otelax OS
+Exec=/usr/bin/jajogua
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;GTK;
+StartupNotify=true
