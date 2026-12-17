@@ -1,0 +1,70 @@
+{
+  "categories": [
+    {
+      "name": "Programación",
+      "apps": [
+        {
+          "app_id": "io.dbeaver.DBeaverCommunity",
+          "name": "DBeaver Community",
+          "summary": "Cliente universal de bases de datos SQL y NoSQL",
+          "license": "Apache-2.0",
+          "verified": false
+        },
+        {
+          "app_id": "rest.insomnia.Insomnia",
+          "name": "Insomnia",
+          "summary": "Cliente gráfico para probar APIs REST, GraphQL y gRPC",
+          "license": "MIT",
+          "verified": false
+        },
+        {
+          "app_id": "org.gnome.meld",
+          "name": "Meld",
+          "summary": "Comparador visual de diferencias y fusiones de archivos y directorios",
+          "license": "GPL-2.0+",
+          "verified": false
+        },
+        {
+          "app_id": "com.github.git_cola.git-cola",
+          "name": "Git Cola",
+          "summary": "Interfaz gráfica ligera y rápida para repositorios Git",
+          "license": "GPL-2.0",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "name": "Gaming",
+      "apps": [
+        {
+          "app_id": "net.lutris.Lutris",
+          "name": "Lutris",
+          "summary": "Gestor abierto de bibliotecas de juegos para Linux, Wine y emuladores",
+          "license": "GPL-3.0-or-later",
+          "verified": true
+        },
+        {
+          "app_id": "com.heroicgameslauncher.hgl",
+          "name": "Heroic",
+          "summary": "Lanzador abierto para juegos de Epic Games, GOG y Amazon Games",
+          "license": "GPL-3.0",
+          "verified": true
+        },
+        {
+          "app_id": "org.prismlauncher.PrismLauncher",
+          "name": "Prism Launcher",
+          "summary": "Lanzador avanzado de código abierto para gestionar instancias de Minecraft",
+          "license": "GPL-3.0-only",
+          "verified": true
+        },
+        {
+          "app_id": "com.obsproject.Studio",
+          "name": "OBS Studio",
+          "summary": "Grabación de pantalla y transmisión en directo de alto rendimiento",
+          "license": "GPL-2.0-or-later",
+          "verified": true
+        }
+      ]
+    }
+  ]
+}
