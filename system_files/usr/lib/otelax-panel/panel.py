@@ -1,0 +1,119 @@
+"""Otelax Panel - Unified GTK4 + libadwaita Control Panel for Otelax OS."""
+
+from __future__ import annotations
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk  # noqa: E402
+
+import sections  # noqa: E402
+import ui_gpu  # noqa: E402
+import ui_network  # noqa: E402
+import ui_updates  # noqa: E402
+
+
+class OtelaxPanelWindow(Adw.ApplicationWindow):
+    """Main split-view window grouping Network, GPU, Updates, and upcoming sections."""
+
+    def __init__(self, app: Adw.Application) -> None:
+        super().__init__(
+            application=app,
+            title="Otelax Panel",
+            default_width=960,
+            default_height=640,
+        )
+
+        self._stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self._stack.add_named(ui_network.NetworkPage(), "network")
+        self._stack.add_named(ui_gpu.GpuPage(), "gpu")
+        self._stack.add_named(ui_updates.UpdatesPage(), "updates")
+
+        sidebar_toolbar = Adw.ToolbarView()
+        sidebar_toolbar.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
+
+        self._listbox = Gtk.ListBox()
+        self._listbox.add_css_class("navigation-sidebar")
+        self._listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self._listbox.connect("row-selected", self._on_row_selected)
+
+        first_enabled_row: Gtk.ListBoxRow | None = None
+        for sec in sections.PANEL_SECTIONS:
+            row = Gtk.ListBoxRow()
+            row.section_id = sec.section_id  # type: ignore[attr-defined]
+            row.section_title = sec.title  # type: ignore[attr-defined]
+
+            box = Gtk.Box(
+                orientation=Gtk.Orientation.HORIZONTAL,
+                spacing=10,
+                margin_top=8,
+                margin_bottom=8,
+                margin_start=8,
+                margin_end=8,
+            )
+            icon = Gtk.Image.new_from_icon_name(sec.icon_name)
+            label = Gtk.Label(label=sec.title, xalign=0, hexpand=True)
+            box.append(icon)
+            box.append(label)
+
+            if sec.badge:
+                badge = Gtk.Label(label=sec.badge)
+                badge.add_css_class("dim-label")
+                box.append(badge)
+
+            row.set_child(box)
+            if not sec.enabled:
+                row.set_sensitive(False)
+                row.set_activatable(False)
+                row.set_selectable(False)
+            elif first_enabled_row is None:
+                first_enabled_row = row
+
+            self._listbox.append(row)
+
+        sidebar_scroll = Gtk.ScrolledWindow(vexpand=True)
+        sidebar_scroll.set_child(self._listbox)
+        sidebar_toolbar.set_content(sidebar_scroll)
+
+        self._content_title = Adw.WindowTitle(title="Red y Wi-Fi")
+        content_header = Adw.HeaderBar()
+        content_header.set_title_widget(self._content_title)
+
+        content_toolbar = Adw.ToolbarView()
+        content_toolbar.add_top_bar(content_header)
+        content_toolbar.set_content(self._stack)
+
+        split = Adw.NavigationSplitView(
+            sidebar=Adw.NavigationPage.new(sidebar_toolbar, "Otelax Panel"),
+            content=Adw.NavigationPage.new(content_toolbar, "Red y Wi-Fi"),
+        )
+        self.set_content(split)
+
+        if first_enabled_row is not None:
+            self._listbox.select_row(first_enabled_row)
+
+    def _on_row_selected(self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
+        if row is None or not row.get_sensitive():
+            return
+        section_id = getattr(row, "section_id", None)
+        section_title = getattr(row, "section_title", "Otelax Panel")
+        if section_id and self._stack.get_child_by_name(section_id) is not None:
+            self._stack.set_visible_child_name(section_id)
+            self._content_title.set_title(section_title)
+
+
+class OtelaxPanelApp(Adw.Application):
+    def __init__(self) -> None:
+        super().__init__(application_id="online.grupooh.Otelax.Panel")
+
+    def do_activate(self) -> None:
+        win = self.props.active_window
+        if win is None:
+            win = OtelaxPanelWindow(self)
+        win.present()
+
+
+def main() -> int:
+    app = OtelaxPanelApp()
+    return app.run(None)

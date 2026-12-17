@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Offline unit tests for Otelax Panel (no GTK, no hardware, no root)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import List, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PANEL_LIB = REPO_ROOT / "system_files" / "usr" / "lib" / "otelax-panel"
+
+sys.path.insert(0, str(PANEL_LIB))
+
+import gpu_parse  # noqa: E402
+import sections  # noqa: E402
+import updates  # noqa: E402
+
+
+def _make_bootc_json(
+    booted_image: str,
+    digest: str = "sha256:abcdef0123456789",
+    staged_image: str | None = None,
+    rollback_image: str | None = None,
+) -> str:
+    payload: dict = {
+        "apiVersion": "org.containers.bootc/v1",
+        "kind": "BootcHost",
+        "spec": {
+            "image": {
+                "image": booted_image,
+                "transport": "registry",
+            }
+        },
+        "status": {
+            "booted": {
+                "image": {
+                    "image": {
+                        "image": booted_image,
+                        "transport": "registry",
+                    },
+                    "imageDigest": digest,
+                }
+            },
+            "staged": None,
+            "rollback": None,
+        },
+    }
+    if staged_image is not None:
+        payload["status"]["staged"] = {
+            "image": {"image": {"image": staged_image, "transport": "registry"}}
+        }
+    if rollback_image is not None:
+        payload["status"]["rollback"] = {
+            "image": {"image": {"image": rollback_image, "transport": "registry"}}
+        }
+    return json.dumps(payload)
+
+
+class TestOtelaxPanelUpdates(unittest.TestCase):
+    def test_parse_bootc_status_stable_without_testing(self) -> None:
+        raw = _make_bootc_json("ghcr.io/fudapy/otelaxos:stable")
+        status = updates.parse_bootc_status_json(raw)
+        self.assertEqual(status.booted_image, "ghcr.io/fudapy/otelaxos:stable")
+        self.assertEqual(status.booted_digest, "sha256:abcdef0123456789")
+        self.assertEqual(status.channel, "stable")
+        self.assertIsNone(status.staged_image)
+        self.assertIsNone(status.rollback_image)
+
+    def test_parse_bootc_status_testing_with_staged_and_rollback(self) -> None:
+        raw = _make_bootc_json(
+            booted_image="ghcr.io/fudapy/otelaxos:testing",
+            staged_image="ghcr.io/fudapy/otelaxos:stable",
+            rollback_image="ghcr.io/fudapy/otelaxos:stable",
+        )
+        status = updates.parse_bootc_status_json(raw)
+        self.assertEqual(status.booted_image, "ghcr.io/fudapy/otelaxos:testing")
+        self.assertEqual(status.channel, "testing")
+        self.assertEqual(status.staged_image, "ghcr.io/fudapy/otelaxos:stable")
+        self.assertEqual(status.rollback_image, "ghcr.io/fudapy/otelaxos:stable")
+
+    def test_parse_bootc_status_invalid_json_or_missing_booted(self) -> None:
+        with self.assertRaises(updates.BootcStatusError):
+            updates.parse_bootc_status_json("{invalid")
+        with self.assertRaises(updates.BootcStatusError):
+            updates.parse_bootc_status_json(json.dumps({"status": {"booted": None}}))
+
+    def test_bootc_actions_always_use_pkexec(self) -> None:
+        cmd_stable = updates.build_switch_command("stable")
+        self.assertEqual(cmd_stable, ["pkexec", "bootc", "switch", "ghcr.io/fudapy/otelaxos:stable"])
+        self.assertEqual(cmd_stable[0], "pkexec")
+
+        cmd_testing = updates.build_switch_command("testing")
+        self.assertEqual(cmd_testing, ["pkexec", "bootc", "switch", "ghcr.io/fudapy/otelaxos:testing"])
+        self.assertEqual(cmd_testing[0], "pkexec")
+
+        cmd_rollback = updates.build_rollback_command()
+        self.assertEqual(cmd_rollback, ["pkexec", "bootc", "rollback"])
+        self.assertEqual(cmd_rollback[0], "pkexec")
+
+        executed: List[List[str]] = []
+
+        def fake_runner(cmd: Sequence[str]) -> subprocess.CompletedProcess:
+            executed.append(list(cmd))
+            return subprocess.CompletedProcess(list(cmd), 0, stdout="ok\n", stderr="")
+
+        updates.run_bootc_switch("stable", runner=fake_runner)
+        updates.run_bootc_rollback(runner=fake_runner)
+        self.assertEqual(len(executed), 2)
+        for cmd in executed:
+            self.assertEqual(cmd[0], "pkexec")
+            self.assertEqual(cmd[1], "bootc")
+
+    def test_switch_rejects_invalid_ref(self) -> None:
+        with self.assertRaises(ValueError):
+            updates.build_switch_command("ghcr.io/foo; rm -rf /")
+
+    def test_antigravity_status_detection_without_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            missing_bin = tmp_dir / "antigravity-hub"
+            ver_file = tmp_dir / ".version"
+
+            st_missing = updates.get_antigravity_status(missing_bin, ver_file)
+            self.assertFalse(st_missing.installed)
+            self.assertIsNone(st_missing.version)
+
+            missing_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+            ver_file.write_text("1.2.3\n", encoding="utf-8")
+            st_installed = updates.get_antigravity_status(missing_bin, ver_file)
+            self.assertTrue(st_installed.installed)
+            self.assertEqual(st_installed.version, "1.2.3")
+
+
+class TestOtelaxPanelGpuParse(unittest.TestCase):
+    def test_parse_gpu_modes_single_hybrid_and_none(self) -> None:
+        cases = [
+            ("intel", "none (direct execution)", "passthrough", False),
+            ("amd", "none (direct execution)", "passthrough", False),
+            ("nvidia", "none (direct execution)", "passthrough", False),
+            (
+                "hybrid-intel-nvidia",
+                "/usr/bin/prime-run (__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only __GLX_VENDOR_LIBRARY_NAME=nvidia)",
+                "prime-run",
+                True,
+            ),
+            (
+                "hybrid-amd-intel",
+                "DRI_PRIME=1002:73df!",
+                "dri-prime",
+                True,
+            ),
+            ("none", "none (direct execution)", "passthrough", False),
+        ]
+        for mode, offload, expected_strategy, expected_hybrid in cases:
+            out = f"GPU mode: {mode}\nOffload: {offload}\n"
+            info = gpu_parse.parse_gpu_run_output(out)
+            self.assertEqual(info.mode, mode)
+            self.assertEqual(info.offload, offload)
+            self.assertEqual(info.strategy, expected_strategy)
+            self.assertEqual(info.is_hybrid, expected_hybrid)
+            self.assertTrue(info.summary)
+
+    def test_detect_gpu_handles_failure_and_malformed_output(self) -> None:
+        def failing_runner(cmd: Sequence[str]) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(list(cmd), 1, stdout="", stderr="lspci error")
+
+        with self.assertRaises(gpu_parse.GpuDetectError):
+            gpu_parse.detect_gpu(runner=failing_runner)
+
+        with self.assertRaises(gpu_parse.GpuDetectError):
+            gpu_parse.parse_gpu_run_output("unexpected output")
+
+
+class TestOtelaxPanelSections(unittest.TestCase):
+    def test_display_and_audio_section_is_disabled_with_badge(self) -> None:
+        by_title = {s.title: s for s in sections.PANEL_SECTIONS}
+        self.assertIn("Red y Wi-Fi", by_title)
+        self.assertIn("GPU", by_title)
+        self.assertIn("Actualizaciones y sistema", by_title)
+        self.assertIn("Pantalla y audio", by_title)
+
+        self.assertTrue(by_title["Red y Wi-Fi"].enabled)
+        self.assertTrue(by_title["GPU"].enabled)
+        self.assertTrue(by_title["Actualizaciones y sistema"].enabled)
+
+        disp = by_title["Pantalla y audio"]
+        self.assertFalse(disp.enabled)
+        self.assertEqual(disp.badge, "Próximamente")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

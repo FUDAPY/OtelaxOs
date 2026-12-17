@@ -63,6 +63,9 @@ jobs:
       - name: Run JAJOGUA curated catalog unit tests
         run: python3 tests/test-jajogua-curated.py
 
+      - name: Run Otelax Panel unit tests
+        run: python3 tests/test-otelax-panel.py
+
   unit-tests-fedora:
     name: Unit Tests (Fedora 45 VM)
     if: >-
@@ -181,6 +184,7 @@ jobs:
           bash tests/test-gpu-run.sh
           python3 tests/test-panel-network.py
           python3 tests/test-jajogua.py
+          python3 tests/test-otelax-panel.py
           REMOTE_EOF
 
   qemu-smoke-test:

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Otelax Panel
+GenericName=Panel de control
+Comment=Configuración de Red, GPU y Actualizaciones de Otelax OS
+Exec=/usr/bin/otelax-panel
+Icon=preferences-system
+Terminal=false
+Categories=Settings;System;
+Keywords=panel;configuracion;red;wifi;gpu;bootc;actualizaciones;otelax;
+StartupNotify=true
