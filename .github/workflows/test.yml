@@ -60,6 +60,126 @@ jobs:
       - name: Run JAJOGUA unit tests
         run: python3 tests/test-jajogua.py
 
+  unit-tests-fedora:
+    name: Unit Tests (Fedora 45 VM)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Install QEMU and cloud-image-utils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils cloud-image-utils
+
+      - name: Generate ephemeral root SSH key for Fedora 45 test VM
+        run: |
+          mkdir -p "${RUNNER_TEMP}/fedora-unit-vm"
+          ssh-keygen -t ed25519 -N "" -f "${RUNNER_TEMP}/otelax-unit-vm-key"
+
+      # Official Fedora 45 Cloud Base image & SHA-256 from:
+      # https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-45-1.4-x86_64-CHECKSUM
+      - name: Run unit test suites inside Fedora 45 Cloud VM
+        env:
+          FEDORA_CLOUD_URL: "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
+          FEDORA_CLOUD_SHA256: "50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0"
+        run: |
+          set -euo pipefail
+          WDIR="${RUNNER_TEMP}/fedora-unit-vm"
+          BASE_IMG="${WDIR}/fedora-45-cloud.qcow2"
+          SEED_ISO="${WDIR}/seed.iso"
+          SSH_KEY="${RUNNER_TEMP}/otelax-unit-vm-key"
+          PUB_KEY="$(cat "${SSH_KEY}.pub")"
+          VM_PORT=2225
+          QEMU_PID=""
+
+          cleanup() {
+            if [[ -n "${QEMU_PID}" ]]; then
+              sudo kill "${QEMU_PID}" 2>/dev/null || true
+              wait "${QEMU_PID}" 2>/dev/null || true
+            fi
+            rm -rf "${WDIR}" "${SSH_KEY}" "${SSH_KEY}.pub"
+          }
+          trap cleanup EXIT
+
+          echo "==> Downloading official Fedora 45 Cloud Base image"
+          curl -fsSL -o "${BASE_IMG}" "${FEDORA_CLOUD_URL}"
+          echo "${FEDORA_CLOUD_SHA256}  ${BASE_IMG}" | sha256sum -c -
+
+          cat <<EOF > "${WDIR}/user-data"
+          #cloud-config
+          disable_root: false
+          ssh_authorized_keys:
+            - ${PUB_KEY}
+          EOF
+          printf 'instance-id: otelax-unit-vm\nlocal-hostname: otelax-unit-vm\n' > "${WDIR}/meta-data"
+          cloud-localds "${SEED_ISO}" "${WDIR}/user-data" "${WDIR}/meta-data"
+
+          ACCEL_ARGS=(-accel tcg -cpu max)
+          if [[ -e /dev/kvm ]]; then
+            ACCEL_ARGS=(-enable-kvm -cpu host)
+          fi
+
+          echo "==> Booting Fedora 45 unit test VM (port ${VM_PORT})"
+          sudo qemu-system-x86_64 \
+            "${ACCEL_ARGS[@]}" \
+            -m 2048 \
+            -smp 2 \
+            -display none \
+            -serial "file:${WDIR}/serial.log" \
+            -drive "file=${BASE_IMG},format=qcow2,if=virtio" \
+            -drive "file=${SEED_ISO},format=raw,if=virtio" \
+            -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${VM_PORT}-:22" \
+            -device virtio-net-pci,netdev=net0 &
+          QEMU_PID=$!
+
+          SSH_OPTS=(
+            -i "${SSH_KEY}"
+            -p "${VM_PORT}"
+            -o StrictHostKeyChecking=no
+            -o UserKnownHostsFile=/dev/null
+            -o ConnectTimeout=5
+            -o BatchMode=yes
+          )
+
+          ELAPSED=0
+          while ! ssh "${SSH_OPTS[@]}" root@127.0.0.1 "true" >/dev/null 2>&1; do
+            if [[ "${ELAPSED}" -ge 300 ]]; then
+              echo "ERROR: Timed out waiting for Fedora 45 unit test VM SSH" >&2
+              tail -n 40 "${WDIR}/serial.log" >&2 || true
+              exit 1
+            fi
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+          done
+          echo "==> Fedora 45 unit test VM SSH ready (${ELAPSED}s)"
+
+          ssh "${SSH_OPTS[@]}" root@127.0.0.1 \
+            "mkdir -p /root/otelax-test && \
+             dnf install -y --setopt=install_weak_deps=False python3 bash tar gzip"
+
+          tar -cf - tests system_files/usr/bin system_files/usr/lib \
+            | ssh "${SSH_OPTS[@]}" root@127.0.0.1 "tar -xf - -C /root/otelax-test"
+
+          echo "==> Running unit test suites inside Fedora 45 VM"
+          ssh "${SSH_OPTS[@]}" root@127.0.0.1 "bash -euo pipefail -s" <<'REMOTE_EOF'
+          cd /root/otelax-test
+          cat /etc/fedora-release
+          python3 --version
+          bash tests/test-firstboot-unit.sh
+          bash tests/test-gpu-run.sh
+          python3 tests/test-panel-network.py
+          python3 tests/test-jajogua.py
+          REMOTE_EOF
+
   qemu-smoke-test:
     name: QEMU Boot & Smoke Test
     needs: unit-tests
