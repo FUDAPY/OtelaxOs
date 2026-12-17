@@ -24,7 +24,8 @@
 | :--- | :--- |
 | **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
 | **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), `waybar`, `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper`, `hyprlock`, `hypridle` |
-| **GPU Híbrida (NVIDIA + Intel)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Intel Mesa (`x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrapper `/usr/bin/prime-run` |
+| **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita sobre Flathub (`--user`) |
+| **GPU (Intel, AMD y NVIDIA)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Mesa Intel y AMD (`amdgpu`, `amd-gpu-firmware`, `x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrappers `/usr/bin/gpu-run` y `/usr/bin/prime-run` |
 | **Editor del sistema** | **VSCodium (`codium`)** desde el repositorio RPM oficial (sin VS Code propietario de Microsoft) |
 | **Programación** | `podman` (`podman.socket` activo), `podman-compose`, `buildah`, `skopeo`, `git`, `python3`, `nodejs`, `npm`, `rust`, `cargo`, `golang`, `gcc`, `gcc-c++`, `clang`, `make`, `cmake` |
 | **Gaming** | `steam`, `mangohud`, `gamemode`, `vulkan-loader`, drivers Mesa `i686`; **ProtonUp-Qt** vía Flatpak (`net.davidotek.pupgui2`) en primer arranque; acceso directo web **ProtonDB** (`protondb.desktop`) |
@@ -85,6 +86,17 @@ Otelax OS cuenta con una **ISO netinstall** basada en la ISO oficial de Fedora 4
 
 ---
 
+## 🛍️ Tienda JAJOGUA
+
+**JAJOGUA** (`/usr/bin/jajogua`, lanzador en el menú vía `/usr/share/applications/jajogua.desktop`) es la tienda de aplicaciones propia de Otelax OS en **GTK4 + libadwaita**:
+
+- **Fuente:** **Flathub** en modo usuario (`flatpak --user`, sin requerir permisos de `root`).
+- **Apps de sistema en solo lectura:** las aplicaciones Flatpak instaladas a nivel `--system` se muestran en solo lectura con la etiqueta `"Sistema"` y no se desinstalan desde JAJOGUA.
+- **Catálogo híbrido:** la búsqueda offline opera sobre el índice AppStream local (requiere sincronizar el catálogo con el botón **Sincronizar** o `flatpak update --user --appstream`); los detalles extendidos se consultan bajo demanda por HTTPS a la API v2 de Flathub.
+- **Pendiente:** categorías curadas para programación y gaming (Fase 10d).
+
+---
+
 ## 🚀 Primer arranque
 
 Al iniciar por primera vez con red disponible (`network-online.target`), `otelax-firstboot.service` ejecuta `/usr/bin/otelax-firstboot` sin invocar `rpm-ostree`:
@@ -107,21 +119,45 @@ Cada paso es independiente: si Waydroid o Flatpak fallan, se registra `WARNING` 
 | :--- | :--- | :--- |
 | **Build OCI (`build.yml`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), ausencia de binarios propietarios y `bootc container lint` | ✅ En verde en GitHub Actions |
 | **ShellCheck (`test.yml`)** | Análisis estático (`shellcheck -x`) sobre los scripts de build, primer arranque y pruebas | ✅ En verde (`exit 0`) |
-| **Unit Tests (`tests/test-firstboot-unit.sh`)** | 9 pruebas unitarias con mocks: Intel-only, híbrido Intel+NVIDIA, `--dry-run`, idempotencia, fallo de descarga, tarball corrupto, ausencia de `rpm-ostree`, actualización atómica/rollback y resiliencia ante fallo de Flatpak | ✅ 9/9 en verde |
+| **Unit Tests First-Boot (`tests/test-firstboot-unit.sh`)** | 9 pruebas unitarias con mocks: Intel-only, híbrido Intel+NVIDIA, `--dry-run`, idempotencia, fallo de descarga, tarball corrupto, ausencia de `rpm-ostree`, actualización atómica/rollback y resiliencia ante fallo de Flatpak | ✅ 9/9 en verde |
 | **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `otelax-firstboot --dry-run`, verificación de versión `0.57.2` y sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | ✅ En verde en GitHub Actions |
 | **Build Netinstall ISO (`iso.yml`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | ✅ En verde en GitHub Actions |
+| **Fase 10a — `gpu-run` (`tests/test-gpu-run.sh`)** | Detección de Intel, AMD, NVIDIA e híbridos con `lspci` simulado, `DRI_PRIME`, delegación a `prime-run` y preservación de exit codes | ✅ pruebas locales (7/7) · ⏳ no conectadas a CI · ⏳ pendiente de hardware real |
+| **Fase 10b — Módulo Red y Wi-Fi (`tests/test-panel-network.py`)** | Backend `nmcli` (`system_files/usr/lib/otelax-panel/network.py` y `ui_network.py`): parseo terse, SSIDs con espacios, abiertas/protegidas, sin adaptador, `nmcli` ausente, contraseña incorrecta *(aún sin punto de entrada en el menú)* | ✅ pruebas locales (8/8) · ⏳ no conectadas a CI · ⏳ pendiente de hardware real |
+| **Fase 10c — Tienda JAJOGUA MVP (`tests/test-jajogua.py`)** | Parser offline AppStream XML/gzip, búsqueda offline, Flathub API v2, `flatpak --user` y solo lectura de apps `--system` | ✅ pruebas locales (8/8) · ⏳ no conectadas a CI · ⏳ pendiente de hardware real |
 
-> **Limitaciones de la cobertura de CI:**
-> - **La prueba de arranque real del compositor Hyprland NO está cubierta en CI**; el smoke test valida únicamente la versión instalada (`0.57.2`) y la sintaxis de `hyprland.lua` mediante `Hyprland --verify-config`.
-> - **La instalación completa a disco desde la ISO netinstall en CI queda fuera de alcance por ahora**; CI verifica únicamente el arranque de Anaconda y el reconocimiento del comando `bootc` del Kickstart.
+> **Pendiente en hoja de ruta inmediata:** Fase 10d (categorías curadas de JAJOGUA para programación y gaming) e integrador del panel de control (punto de entrada único en el menú para GPU, Red y Actualizaciones).
+>
+> **Limitaciones y elementos NO verificados en hardware real:**
+> - **Arranque real del compositor Hyprland:** NO cubierto en CI (el smoke test solo valida versión `0.57.2` y sintaxis de `hyprland.lua` con `--verify-config`).
+> - **Instalación completa a disco desde la ISO netinstall:** fuera de alcance en CI (CI solo verifica arranque de Anaconda y ausencia de error en el comando `bootc`).
+> - **GPUs físicas AMD y NVIDIA:** rendimiento y selección real de dispositivo con `DRI_PRIME` (`gpu-run`) y `prime-run`.
+> - **Red Wi-Fi real y Polkit en sesión:** escaneo/conexión real y diálogos de autenticación Polkit vía `hyprpolkitagent`.
+> - **JAJOGUA en sesión gráfica:** renderizado GTK4 + libadwaita en Hyprland, sincronización real con Flathub e instalación/desinstalación real de apps `--user`.
 
 ---
 
 ## 🛠️ Uso técnico
 
-### Ejecutar apps o juegos en la dGPU NVIDIA (`prime-run`)
+### Detección de GPU (`gpu-run` y `prime-run`)
 
-El escritorio corre sobre Intel iGPU por defecto. Para lanzar una aplicación o juego en la GPU NVIDIA:
+El escritorio corre sobre la GPU integrada por defecto. Para consultar la GPU detectada y la estrategia de descarga sin lanzar ningún programa:
+
+```bash
+gpu-run
+```
+
+Para ejecutar una aplicación o juego en la GPU secundaria detectada automáticamente (Intel, AMD o NVIDIA):
+
+```bash
+gpu-run <comando> [argumentos...]
+```
+
+- **Intel o AMD secundaria (híbrido AMD+Intel / multi-GPU Mesa):** `gpu-run` exporta `DRI_PRIME=<vendor:device>!` (OpenGL y Vulkan).
+- **dGPU NVIDIA con iGPU Intel o AMD:** `gpu-run` delega automáticamente en `/usr/bin/prime-run`.
+- **GPU única o sin GPU:** `gpu-run` ejecuta el comando directamente sin modificar variables.
+
+También puedes invocar `/usr/bin/prime-run` directamente para forzar el offload NVIDIA (`__NV_PRIME_RENDER_OFFLOAD=1`, `__VK_LAYER_NV_optimus=NVIDIA_only`, `__GLX_VENDOR_LIBRARY_NAME=nvidia`):
 
 ```bash
 prime-run <comando> [argumentos...]
@@ -130,10 +166,8 @@ prime-run <comando> [argumentos...]
 Ejemplo en Steam (*Opciones de lanzamiento*):
 
 ```text
-prime-run gamemoderun mangohud %command%
+gpu-run gamemoderun mangohud %command%
 ```
-
-`prime-run` exporta `__NV_PRIME_RENDER_OFFLOAD=1`, `__VK_LAYER_NV_optimus=NVIDIA_only` y `__GLX_VENDOR_LIBRARY_NAME=nvidia`.
 
 ### Actualizar Antigravity Hub
 
