@@ -5,6 +5,7 @@
 [![Build](https://github.com/FUDAPY/OtelaxOs/actions/workflows/build.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/build.yml)
 [![Test](https://github.com/FUDAPY/OtelaxOs/actions/workflows/test.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/test.yml)
 [![Promote to Stable](https://github.com/FUDAPY/OtelaxOs/actions/workflows/promote.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/promote.yml)
+[![Build Netinstall ISO](https://github.com/FUDAPY/OtelaxOs/actions/workflows/iso.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/iso.yml)
 
 **Desarrollador:** Giuliano Catella - Grupo Otelax Holding Paraguay, División Tecnológica ZETTI DIGITAL PY — https://zetti.grupooh.online/  
 **Repositorio:** `https://github.com/FUDAPY/OtelaxOs`
@@ -22,7 +23,7 @@
 | Componente | Especificación verificada en el repositorio |
 | :--- | :--- |
 | **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
-| **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** (COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), `waybar`, `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper`, `hyprlock`, `hypridle` |
+| **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), `waybar`, `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper`, `hyprlock`, `hypridle` |
 | **GPU Híbrida (NVIDIA + Intel)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Intel Mesa (`x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrapper `/usr/bin/prime-run` |
 | **Editor del sistema** | **VSCodium (`codium`)** desde el repositorio RPM oficial (sin VS Code propietario de Microsoft) |
 | **Programación** | `podman` (`podman.socket` activo), `podman-compose`, `buildah`, `skopeo`, `git`, `python3`, `nodejs`, `npm`, `rust`, `cargo`, `golang`, `gcc`, `gcc-c++`, `clang`, `make`, `cmake` |
@@ -36,12 +37,12 @@
 
 | Canal | Imagen OCI | Estado |
 | :--- | :--- | :--- |
-| **Estable (`:stable`)** | `ghcr.io/fudapy/otelaxos:stable` | ⏳ Pendiente: aún no publicado *(se promueve automáticamente cuando `Test` pasa en `main`)* |
-| **Testing (`:testing`)** | `ghcr.io/fudapy/otelaxos:testing` | ✅ Publicado en GHCR *(imagen compilada en CI; validación de arranque en QEMU pendiente de pasar en verde)* |
+| **Estable (`:stable`)** | `ghcr.io/fudapy/otelaxos:stable` | ✅ Publicado en GHCR *(promovido automáticamente tras pasar `Build` y `Test` en `main`)* |
+| **Testing (`:testing`)** | `ghcr.io/fudapy/otelaxos:testing` | ✅ Publicado en GHCR *(imagen más reciente compilada en CI)* |
 
 ### Instalar o cambiar de canal (`bootc switch`)
 
-Para instalar o cambiar a la rama **estable** (cuando esté publicada):
+Para instalar o cambiar a la rama **estable**:
 
 ```bash
 sudo bootc switch ghcr.io/fudapy/otelaxos:stable
@@ -75,6 +76,15 @@ sudo systemctl reboot
 
 ---
 
+## 💿 Instalador (ISO netinstall)
+
+Otelax OS cuenta con una **ISO netinstall** basada en la ISO oficial de Fedora 45 (`Fedora-Everything-netinst-x86_64-45-1.4.iso`, verificada por SHA-256) con el Kickstart [kickstart/otelax.ks](kickstart/otelax.ks) incrustado mediante `mkksiso` ([scripts/build-iso.sh](scripts/build-iso.sh)).
+
+- **Cómo funciona:** Anaconda arranca desde la ISO en modo interactivo (idioma, teclado, zona horaria, particionado y cuenta de usuario) y está configurado para descargar e instalar la imagen OCI por red directamente desde `ghcr.io/fudapy/otelaxos:stable` mediante `bootc` *(instalación de punta a punta pendiente de verificar)*.
+- **Estado de distribución:** actualmente la ISO y su archivo `.sha256` se generan automáticamente en GitHub Actions (`Build Netinstall ISO`) como **artifact temporal de 7 días**. **No existe todavía una GitHub Release pública.**
+
+---
+
 ## 🚀 Primer arranque
 
 Al iniciar por primera vez con red disponible (`network-online.target`), `otelax-firstboot.service` ejecuta `/usr/bin/otelax-firstboot` sin invocar `rpm-ostree`:
@@ -96,9 +106,14 @@ Cada paso es independiente: si Waydroid o Flatpak fallan, se registra `WARNING` 
 | Verificación | Qué valida | Estado actual |
 | :--- | :--- | :--- |
 | **Build OCI (`build.yml`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), ausencia de binarios propietarios y `bootc container lint` | ✅ En verde en GitHub Actions |
-| **ShellCheck (`test.yml`)** | Análisis estático (`shellcheck -x`) sobre todos los scripts de build, primer arranque y pruebas | ✅ En verde (`exit 0`) |
+| **ShellCheck (`test.yml`)** | Análisis estático (`shellcheck -x`) sobre los scripts de build, primer arranque y pruebas | ✅ En verde (`exit 0`) |
 | **Unit Tests (`tests/test-firstboot-unit.sh`)** | 9 pruebas unitarias con mocks: Intel-only, híbrido Intel+NVIDIA, `--dry-run`, idempotencia, fallo de descarga, tarball corrupto, ausencia de `rpm-ostree`, actualización atómica/rollback y resiliencia ante fallo de Flatpak | ✅ 9/9 en verde |
-| **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque headless en QEMU, presencia de `nvidia-drm.modeset=1`, `otelax-firstboot --dry-run`, inicio headless de Hyprland y Electron sandbox | ⏳ Pendiente de pasar en verde en GitHub Actions |
+| **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `otelax-firstboot --dry-run`, verificación de versión `0.57.2` y sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | ✅ En verde en GitHub Actions |
+| **Build Netinstall ISO (`iso.yml`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | ✅ En verde en GitHub Actions |
+
+> **Limitaciones de la cobertura de CI:**
+> - **La prueba de arranque real del compositor Hyprland NO está cubierta en CI**; el smoke test valida únicamente la versión instalada (`0.57.2`) y la sintaxis de `hyprland.lua` mediante `Hyprland --verify-config`.
+> - **La instalación completa a disco desde la ISO netinstall en CI queda fuera de alcance por ahora**; CI verifica únicamente el arranque de Anaconda y el reconocimiento del comando `bootc` del Kickstart.
 
 ---
 
