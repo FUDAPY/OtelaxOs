@@ -18,7 +18,7 @@ COPY --from=akmods-nvidia-open /rpms /tmp/akmods-rpms
 
 # Copy declarative system and desktop configuration files (including bootc kargs.d, greetd, skel, prime-run, protondb)
 COPY system_files /
-RUN chmod 0755 /usr/bin/prime-run /usr/bin/otelax-firstboot /usr/bin/otelax-update-antigravity
+RUN chmod 0755 /usr/bin/prime-run /usr/bin/gpu-run /usr/bin/otelax-firstboot /usr/bin/otelax-update-antigravity
 
 # Symlink for Antigravity Hub (installed to /var/opt/antigravity on first boot; no proprietary binary in image)
 RUN ln -sfn /var/opt/antigravity/antigravity-hub /usr/bin/antigravity-hub

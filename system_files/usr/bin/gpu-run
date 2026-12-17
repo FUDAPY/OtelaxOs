@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Otelax OS GPU Offload Wrapper (/usr/bin/gpu-run)
+# Detects Intel (8086), AMD (1002), and NVIDIA (10de) GPUs via lspci -nn.
+# - Without arguments: prints detected GPU mode and the offload variable/wrapper that would be used.
+# - With a command: executes the command on the secondary GPU when hybrid, or directly if single/no GPU.
+#   * NVIDIA dGPU with Intel/AMD iGPU -> delegates to /usr/bin/prime-run
+#   * Secondary AMD or Intel GPU -> exports DRI_PRIME=<vendor:device>! (OpenGL + Vulkan)
+#   * Single GPU or no GPU -> executes command directly without modifying GPU env vars
+# Preserves the exit code of the executed command.
+
+LSPCI_BIN="${LSPCI_BIN:-lspci}"
+PRIME_RUN_BIN="${PRIME_RUN_BIN:-/usr/bin/prime-run}"
+
+GPU_LINES=""
+if command -v "${LSPCI_BIN}" >/dev/null 2>&1; then
+    GPU_LINES="$("${LSPCI_BIN}" -nn 2>/dev/null | grep -iE 'VGA compatible controller|3D controller|Display controller' || true)"
+fi
+
+TOTAL_GPUS=0
+INTEL_COUNT=0
+AMD_COUNT=0
+NVIDIA_COUNT=0
+
+AMD_ID=""
+SECONDARY_NON_NVIDIA_ID=""
+LAST_NON_NVIDIA_ID=""
+
+while IFS= read -r line; do
+    [[ -z "${line}" ]] && continue
+    TOTAL_GPUS=$((TOTAL_GPUS + 1))
+
+    # Extract PCI vendor:device ID [vvvv:dddd] from lspci -nn line (ignore class code [03xx])
+    pci_id=""
+    if [[ "${line}" =~ \[([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\] ]]; then
+        pci_id="${BASH_REMATCH[1],,}"
+    fi
+    vendor="${pci_id%%:*}"
+
+    is_secondary_class=0
+    if grep -qiE '3D controller|Display controller' <<< "${line}"; then
+        is_secondary_class=1
+    fi
+
+    case "${vendor}" in
+        8086)
+            INTEL_COUNT=$((INTEL_COUNT + 1))
+            LAST_NON_NVIDIA_ID="${pci_id}"
+            if [[ "${is_secondary_class}" -eq 1 && -z "${SECONDARY_NON_NVIDIA_ID}" ]]; then
+                SECONDARY_NON_NVIDIA_ID="${pci_id}"
+            fi
+            ;;
+        1002)
+            AMD_COUNT=$((AMD_COUNT + 1))
+            [[ -z "${AMD_ID}" ]] && AMD_ID="${pci_id}"
+            LAST_NON_NVIDIA_ID="${pci_id}"
+            if [[ "${is_secondary_class}" -eq 1 && -z "${SECONDARY_NON_NVIDIA_ID}" ]]; then
+                SECONDARY_NON_NVIDIA_ID="${pci_id}"
+            fi
+            ;;
+        10de)
+            NVIDIA_COUNT=$((NVIDIA_COUNT + 1))
+            ;;
+    esac
+done <<< "${GPU_LINES}"
+
+MODE="none"
+STRATEGY="passthrough"
+DRI_PRIME_VALUE=""
+
+if [[ "${TOTAL_GPUS}" -eq 0 ]]; then
+    MODE="none"
+    STRATEGY="passthrough"
+elif [[ "${TOTAL_GPUS}" -eq 1 ]]; then
+    if [[ "${INTEL_COUNT}" -eq 1 ]]; then
+        MODE="intel"
+    elif [[ "${AMD_COUNT}" -eq 1 ]]; then
+        MODE="amd"
+    elif [[ "${NVIDIA_COUNT}" -eq 1 ]]; then
+        MODE="nvidia"
+    else
+        MODE="unknown"
+    fi
+    STRATEGY="passthrough"
+elif [[ "${NVIDIA_COUNT}" -gt 0 && ( "${INTEL_COUNT}" -gt 0 || "${AMD_COUNT}" -gt 0 ) ]]; then
+    if [[ "${INTEL_COUNT}" -gt 0 && "${AMD_COUNT}" -gt 0 ]]; then
+        MODE="hybrid-multi-nvidia"
+    elif [[ "${AMD_COUNT}" -gt 0 ]]; then
+        MODE="hybrid-amd-nvidia"
+    else
+        MODE="hybrid-intel-nvidia"
+    fi
+    STRATEGY="prime-run"
+elif [[ "${AMD_COUNT}" -gt 0 && "${INTEL_COUNT}" -gt 0 ]]; then
+    MODE="hybrid-amd-intel"
+    STRATEGY="dri-prime"
+    if [[ -n "${SECONDARY_NON_NVIDIA_ID}" ]]; then
+        DRI_PRIME_VALUE="${SECONDARY_NON_NVIDIA_ID}!"
+    elif [[ -n "${AMD_ID}" ]]; then
+        DRI_PRIME_VALUE="${AMD_ID}!"
+    else
+        DRI_PRIME_VALUE="1!"
+    fi
+elif [[ "${AMD_COUNT}" -ge 2 || "${INTEL_COUNT}" -ge 2 ]]; then
+    if [[ "${AMD_COUNT}" -ge 2 ]]; then
+        MODE="multi-amd"
+    else
+        MODE="multi-intel"
+    fi
+    STRATEGY="dri-prime"
+    if [[ -n "${SECONDARY_NON_NVIDIA_ID}" ]]; then
+        DRI_PRIME_VALUE="${SECONDARY_NON_NVIDIA_ID}!"
+    elif [[ -n "${LAST_NON_NVIDIA_ID}" ]]; then
+        DRI_PRIME_VALUE="${LAST_NON_NVIDIA_ID}!"
+    else
+        DRI_PRIME_VALUE="1!"
+    fi
+else
+    MODE="unknown"
+    STRATEGY="passthrough"
+fi
+
+if [[ "$#" -eq 0 ]]; then
+    echo "GPU mode: ${MODE}"
+    case "${STRATEGY}" in
+        prime-run)
+            echo "Offload: ${PRIME_RUN_BIN} (__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only __GLX_VENDOR_LIBRARY_NAME=nvidia)"
+            ;;
+        dri-prime)
+            echo "Offload: DRI_PRIME=${DRI_PRIME_VALUE}"
+            ;;
+        passthrough)
+            echo "Offload: none (direct execution)"
+            ;;
+    esac
+    exit 0
+fi
+
+case "${STRATEGY}" in
+    prime-run)
+        if [[ ! -x "${PRIME_RUN_BIN}" ]]; then
+            echo "ERROR: ${PRIME_RUN_BIN} not found or not executable." >&2
+            exit 1
+        fi
+        exec "${PRIME_RUN_BIN}" "$@"
+        ;;
+    dri-prime)
+        exec env "DRI_PRIME=${DRI_PRIME_VALUE}" "$@"
+        ;;
+    passthrough)
+        exec "$@"
+        ;;
+esac
