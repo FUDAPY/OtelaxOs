@@ -41,13 +41,24 @@ jobs:
           shellcheck -x \
             build_files/*.sh \
             system_files/usr/bin/prime-run \
+            system_files/usr/bin/gpu-run \
             system_files/usr/bin/otelax-firstboot \
             system_files/usr/bin/otelax-update-antigravity \
             tests/test-firstboot-unit.sh \
+            tests/test-gpu-run.sh \
             tests/qemu-smoke-test.sh
 
       - name: Run first-boot unit tests
         run: ./tests/test-firstboot-unit.sh
+
+      - name: Run gpu-run unit tests
+        run: bash tests/test-gpu-run.sh
+
+      - name: Run panel network unit tests
+        run: python3 tests/test-panel-network.py
+
+      - name: Run JAJOGUA unit tests
+        run: python3 tests/test-jajogua.py
 
   qemu-smoke-test:
     name: QEMU Boot & Smoke Test
