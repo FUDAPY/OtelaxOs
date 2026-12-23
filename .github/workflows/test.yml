@@ -172,7 +172,7 @@ jobs:
             "mkdir -p /root/otelax-test && \
              dnf install -y --setopt=install_weak_deps=False python3 bash tar gzip"
 
-          tar -cf - tests system_files/usr/bin system_files/usr/lib \
+          tar -cf - tests system_files/usr/bin system_files/usr/lib system_files/usr/share/jajogua \
             | ssh "${SSH_OPTS[@]}" root@127.0.0.1 "tar -xf - -C /root/otelax-test"
 
           echo "==> Running unit test suites inside Fedora 45 VM"
@@ -184,6 +184,7 @@ jobs:
           bash tests/test-gpu-run.sh
           python3 tests/test-panel-network.py
           python3 tests/test-jajogua.py
+          python3 tests/test-jajogua-curated.py
           python3 tests/test-otelax-panel.py
           REMOTE_EOF
 

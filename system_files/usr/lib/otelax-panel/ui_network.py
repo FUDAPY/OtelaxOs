@@ -42,7 +42,7 @@ class NetworkPage(Adw.PreferencesPage):
 
     def _show_error(self, message: str) -> bool:
         self._clear_error()
-        self._error_row = Adw.ActionRow(title="Error de red", subtitle=message)
+        self._error_row = Adw.ActionRow(title="Error de red", subtitle=message, use_markup=False)
         self._devices_group.add(self._error_row)
         return False
 
@@ -81,7 +81,7 @@ class NetworkPage(Adw.PreferencesPage):
         self._clear_group(self._wifi_group, self._wifi_rows)
 
         if error_msg:
-            row = Adw.ActionRow(title="Aviso", subtitle=error_msg)
+            row = Adw.ActionRow(title="Aviso", subtitle=error_msg, use_markup=False)
             self._devices_group.add(row)
             self._device_rows.append(row)
 
@@ -89,7 +89,7 @@ class NetworkPage(Adw.PreferencesPage):
             subtitle = f"{dev.device_type} · {dev.state}"
             if dev.connection:
                 subtitle += f" ({dev.connection})"
-            row = Adw.ActionRow(title=dev.device, subtitle=subtitle)
+            row = Adw.ActionRow(title=dev.device, subtitle=subtitle, use_markup=False)
             if dev.state == "connected":
                 disc_btn = Gtk.Button(label="Desconectar", valign=Gtk.Align.CENTER)
                 disc_btn.connect("clicked", lambda _b, d=dev.device: self._disconnect(d))
@@ -103,6 +103,7 @@ class NetworkPage(Adw.PreferencesPage):
             row = Adw.ActionRow(
                 title=net.ssid,
                 subtitle=f"Señal {net.signal}% · {sec_label}{active_tag}",
+                use_markup=False,
             )
             if not net.in_use:
                 conn_btn = Gtk.Button(label="Conectar", valign=Gtk.Align.CENTER)

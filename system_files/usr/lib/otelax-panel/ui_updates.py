@@ -103,21 +103,23 @@ class UpdatesPage(Adw.PreferencesPage):
             err_row = Adw.ActionRow(
                 title="No se pudo consultar bootc",
                 subtitle=bootc_error or "Sin datos de estado.",
+                use_markup=False,
             )
             self._status_group.add(err_row)
             self._status_rows.append(err_row)
         else:
             rows = [
-                Adw.ActionRow(title="Imagen activa", subtitle=bootc_status.booted_image),
-                Adw.ActionRow(title="Canal activo", subtitle=bootc_status.channel),
+                Adw.ActionRow(title="Imagen activa", subtitle=bootc_status.booted_image, use_markup=False),
+                Adw.ActionRow(title="Canal activo", subtitle=bootc_status.channel, use_markup=False),
             ]
             if bootc_status.booted_digest:
-                rows.append(Adw.ActionRow(title="Digest", subtitle=bootc_status.booted_digest))
+                rows.append(Adw.ActionRow(title="Digest", subtitle=bootc_status.booted_digest, use_markup=False))
             if bootc_status.staged_image:
                 rows.append(
                     Adw.ActionRow(
                         title="Despliegue preparado (próximo reinicio)",
                         subtitle=bootc_status.staged_image,
+                        use_markup=False,
                     )
                 )
             if bootc_status.rollback_image:
@@ -125,6 +127,7 @@ class UpdatesPage(Adw.PreferencesPage):
                     Adw.ActionRow(
                         title="Despliegue disponible para rollback",
                         subtitle=bootc_status.rollback_image,
+                        use_markup=False,
                     )
                 )
             for row in rows:
@@ -136,11 +139,13 @@ class UpdatesPage(Adw.PreferencesPage):
             ag_row = Adw.ActionRow(
                 title="Estado: Instalado",
                 subtitle=f"Versión: {ver_text} ({ag_status.binary_path})",
+                use_markup=False,
             )
         else:
             ag_row = Adw.ActionRow(
                 title="Estado: No instalado",
                 subtitle=f"No se encontró {ag_status.binary_path}.",
+                use_markup=False,
             )
         self._antigravity_group.add(ag_row)
         self._antigravity_rows.append(ag_row)

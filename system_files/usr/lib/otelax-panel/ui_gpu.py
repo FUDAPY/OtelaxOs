@@ -55,16 +55,17 @@ class GpuPage(Adw.PreferencesPage):
             row = Adw.ActionRow(
                 title="Error al detectar GPU",
                 subtitle=error or "No se obtuvo respuesta de gpu-run.",
+                use_markup=False,
             )
             self._group.add(row)
             self._rows.append(row)
             return False
 
         rows = [
-            Adw.ActionRow(title="Configuración detectada", subtitle=info.summary),
-            Adw.ActionRow(title="Modo", subtitle=info.mode),
-            Adw.ActionRow(title="Estrategia activa", subtitle=info.strategy),
-            Adw.ActionRow(title="Variables / Wrapper de descarga", subtitle=info.offload),
+            Adw.ActionRow(title="Configuración detectada", subtitle=info.summary, use_markup=False),
+            Adw.ActionRow(title="Modo", subtitle=info.mode, use_markup=False),
+            Adw.ActionRow(title="Estrategia activa", subtitle=info.strategy, use_markup=False),
+            Adw.ActionRow(title="Variables / Wrapper de descarga", subtitle=info.offload, use_markup=False),
         ]
         for row in rows:
             self._group.add(row)
