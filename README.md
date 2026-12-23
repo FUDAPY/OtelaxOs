@@ -24,7 +24,8 @@
 | :--- | :--- |
 | **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
 | **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), `waybar`, `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper`, `hyprlock`, `hypridle` |
-| **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita sobre Flathub (`--user`) |
+| **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita sobre Flathub (`--user`), con pestañas «Curadas» (Programación y Gaming en `curated.json`) y «Explorar» |
+| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`) con Red y Wi-Fi (`nmcli`), GPU (`gpu-run`), Actualizaciones y sistema (`bootc` + `pkexec` + estado de Antigravity Hub) y Pantalla y audio («Próximamente») |
 | **GPU (Intel, AMD y NVIDIA)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Mesa Intel y AMD (`amdgpu`, `amd-gpu-firmware`, `x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrappers `/usr/bin/gpu-run` y `/usr/bin/prime-run` |
 | **Editor del sistema** | **VSCodium (`codium`)** desde el repositorio RPM oficial (sin VS Code propietario de Microsoft) |
 | **Programación** | `podman` (`podman.socket` activo), `podman-compose`, `buildah`, `skopeo`, `git`, `python3`, `nodejs`, `npm`, `rust`, `cargo`, `golang`, `gcc`, `gcc-c++`, `clang`, `make`, `cmake` |
@@ -90,10 +91,20 @@ Otelax OS cuenta con una **ISO netinstall** basada en la ISO oficial de Fedora 4
 
 **JAJOGUA** (`/usr/bin/jajogua`, lanzador en el menú vía `/usr/share/applications/jajogua.desktop`) es la tienda de aplicaciones propia de Otelax OS en **GTK4 + libadwaita**:
 
-- **Fuente:** **Flathub** en modo usuario (`flatpak --user`, sin requerir permisos de `root`).
-- **Apps de sistema en solo lectura:** las aplicaciones Flatpak instaladas a nivel `--system` se muestran en solo lectura con la etiqueta `"Sistema"` y no se desinstalan desde JAJOGUA.
-- **Catálogo híbrido:** la búsqueda offline opera sobre el índice AppStream local (requiere sincronizar el catálogo con el botón **Sincronizar** o `flatpak update --user --appstream`); los detalles extendidos se consultan bajo demanda por HTTPS a la API v2 de Flathub.
-- **Pendiente:** categorías curadas para programación y gaming (Fase 10d).
+- **Fuente:** **Flathub** en modo usuario (`flatpak --user`, sin requerir permisos de `root`). Las aplicaciones Flatpak instaladas a nivel `--system` se muestran en solo lectura con la etiqueta `"Sistema"` y no se desinstalan desde JAJOGUA.
+- **Pestaña «Curadas»:** categorías **Programación** y **Gaming** definidas en `curated.json`, con insignia explícita de verificación en Flathub (`✅ Verificada en Flathub` / `⚠️ Sin verificación de Flathub`).
+- **Pestaña «Explorar»:** catálogo híbrido con índice AppStream local para búsqueda offline (sincronizable con el botón **Sincronizar** o `flatpak update --user --appstream`) y consulta bajo demanda por HTTPS a la API v2 de Flathub para detalles extendidos.
+
+---
+
+## 🎛️ Otelax Panel
+
+**Otelax Panel** (`/usr/bin/otelax-panel`, lanzador en el menú vía `/usr/share/applications/otelax-panel.desktop`) es el panel de control unificado de Otelax OS en **GTK4 + libadwaita** (`Adw.NavigationSplitView`), con cuatro secciones en barra lateral:
+
+- **Red y Wi-Fi:** estado de dispositivos Ethernet/Wi-Fi, listado de redes visibles, conexión con contraseña y desconexión vía `nmcli`.
+- **GPU:** detección de Intel, AMD, NVIDIA o configuraciones híbridas y estrategia activa reportada por `/usr/bin/gpu-run` sin permisos de `root`.
+- **Actualizaciones y sistema:** imagen activa mediante `bootc status --json`, cambio entre `:stable` y `:testing` o `bootc rollback` siempre con confirmación previa vía `pkexec`, y estado/versión local de Antigravity Hub sin `root`.
+- **Pantalla y audio:** entrada visible deshabilitada con etiqueta **«Próximamente»**.
 
 ---
 
@@ -115,25 +126,23 @@ Cada paso es independiente: si Waydroid o Flatpak fallan, se registra `WARNING` 
 
 ## 🧪 Calidad y verificación
 
+Estado verificado en `origin/main` (`3f18e61`):
+
 | Verificación | Qué valida | Estado actual |
 | :--- | :--- | :--- |
-| **Build OCI (`build.yml`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), ausencia de binarios propietarios y `bootc container lint` | ✅ En verde en GitHub Actions |
-| **ShellCheck (`test.yml`)** | Análisis estático (`shellcheck -x`) sobre los scripts de build, primer arranque y pruebas | ✅ En verde (`exit 0`) |
-| **Unit Tests First-Boot (`tests/test-firstboot-unit.sh`)** | 9 pruebas unitarias con mocks: Intel-only, híbrido Intel+NVIDIA, `--dry-run`, idempotencia, fallo de descarga, tarball corrupto, ausencia de `rpm-ostree`, actualización atómica/rollback y resiliencia ante fallo de Flatpak | ✅ 9/9 en verde |
-| **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `otelax-firstboot --dry-run`, verificación de versión `0.57.2` y sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | ✅ En verde en GitHub Actions |
-| **Build Netinstall ISO (`iso.yml`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | ✅ En verde en GitHub Actions |
-| **Fase 10a — `gpu-run` (`tests/test-gpu-run.sh`)** | Detección de Intel, AMD, NVIDIA e híbridos con `lspci` simulado, `DRI_PRIME`, delegación a `prime-run` y preservación de exit codes | ✅ pruebas locales (7/7) · ⏳ no conectadas a CI · ⏳ pendiente de hardware real |
-| **Fase 10b — Módulo Red y Wi-Fi (`tests/test-panel-network.py`)** | Backend `nmcli` (`system_files/usr/lib/otelax-panel/network.py` y `ui_network.py`): parseo terse, SSIDs con espacios, abiertas/protegidas, sin adaptador, `nmcli` ausente, contraseña incorrecta *(aún sin punto de entrada en el menú)* | ✅ pruebas locales (8/8) · ⏳ no conectadas a CI · ⏳ pendiente de hardware real |
-| **Fase 10c — Tienda JAJOGUA MVP (`tests/test-jajogua.py`)** | Parser offline AppStream XML/gzip, búsqueda offline, Flathub API v2, `flatpak --user` y solo lectura de apps `--system` | ✅ pruebas locales (8/8) · ⏳ no conectadas a CI · ⏳ pendiente de hardware real |
+| **Build OCI (`build.yml`, run `51409451354`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), ausencia de binarios propietarios y `bootc container lint` | ✅ `success` |
+| **Test (`test.yml`, run `51411259517`) — Unitarias y ShellCheck** | Paridad **50/50** en `ubuntu-latest` (con `shellcheck -x`) y en VM **Fedora 45 / Python 3.15.0**: `first-boot` 9/9, `gpu-run` 7/7, `panel network` 8/8, `JAJOGUA` 8/8, `JAJOGUA curadas` 9/9 y `Otelax Panel` 9/9 | ✅ `success` (50/50) |
+| **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `otelax-firstboot --dry-run`, versión `0.57.2`, sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | ✅ `success` |
+| **Promote to Stable (`promote.yml`, run `51414518347`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | ✅ `success` |
+| **Build Netinstall ISO (`iso.yml`, run `51414610258`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | ✅ `success` |
 
-> **Pendiente en hoja de ruta inmediata:** Fase 10d (categorías curadas de JAJOGUA para programación y gaming) e integrador del panel de control (punto de entrada único en el menú para GPU, Red y Actualizaciones).
->
-> **Limitaciones y elementos NO verificados en hardware real:**
+> **Limitaciones y elementos NO verificados en hardware físico real:**
+> La validación realizada hasta la fecha es 100 % automatizada (pruebas unitarias + VM Fedora 45 + QEMU headless). Queda pendiente la prueba en **hardware físico real** antes de publicar la primera GitHub Release de la ISO netinstall:
 > - **Arranque real del compositor Hyprland:** NO cubierto en CI (el smoke test solo valida versión `0.57.2` y sintaxis de `hyprland.lua` con `--verify-config`).
 > - **Instalación completa a disco desde la ISO netinstall:** fuera de alcance en CI (CI solo verifica arranque de Anaconda y ausencia de error en el comando `bootc`).
 > - **GPUs físicas AMD y NVIDIA:** rendimiento y selección real de dispositivo con `DRI_PRIME` (`gpu-run`) y `prime-run`.
 > - **Red Wi-Fi real y Polkit en sesión:** escaneo/conexión real y diálogos de autenticación Polkit vía `hyprpolkitagent`.
-> - **JAJOGUA en sesión gráfica:** renderizado GTK4 + libadwaita en Hyprland, sincronización real con Flathub e instalación/desinstalación real de apps `--user`.
+> - **JAJOGUA y Otelax Panel en sesión gráfica:** renderizado GTK4 + libadwaita en Hyprland, sincronización real con Flathub, instalación/desinstalación real de apps `--user`, diálogo `pkexec` y `bootc switch` / `rollback`.
 
 ---
 
