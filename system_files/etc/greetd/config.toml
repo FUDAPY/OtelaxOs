@@ -1,5 +1,5 @@
 [terminal]
-vt = 1
+vt = 2
 
 [default_session]
 command = "tuigreet --time --remember --cmd start-hyprland"

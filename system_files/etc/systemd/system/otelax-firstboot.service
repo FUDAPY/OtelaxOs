@@ -5,9 +5,8 @@ Wants=network-online.target
 ConditionPathExists=!/var/lib/otelax/firstboot.done
 
 [Service]
-Type=oneshot
+Type=simple
 ExecStart=/usr/bin/otelax-firstboot
-RemainAfterExit=yes
 StandardOutput=journal
 StandardError=journal
 
