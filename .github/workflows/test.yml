@@ -66,6 +66,9 @@ jobs:
       - name: Run Otelax Panel unit tests
         run: python3 tests/test-otelax-panel.py
 
+      - name: Run panel display and audio unit tests
+        run: python3 tests/test-panel-display-audio.py
+
   unit-tests-fedora:
     name: Unit Tests (Fedora 45 VM)
     if: >-
@@ -186,6 +189,7 @@ jobs:
           python3 tests/test-jajogua.py
           python3 tests/test-jajogua-curated.py
           python3 tests/test-otelax-panel.py
+          python3 tests/test-panel-display-audio.py
           REMOTE_EOF
 
   qemu-smoke-test:

@@ -38,7 +38,6 @@ PANEL_SECTIONS: Tuple[PanelSection, ...] = (
         section_id="display_audio",
         title="Pantalla y audio",
         icon_name="audio-speakers-symbolic",
-        enabled=False,
-        badge="Próximamente",
+        enabled=True,
     ),
 )

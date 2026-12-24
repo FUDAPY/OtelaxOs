@@ -177,7 +177,7 @@ class TestOtelaxPanelGpuParse(unittest.TestCase):
 
 
 class TestOtelaxPanelSections(unittest.TestCase):
-    def test_display_and_audio_section_is_disabled_with_badge(self) -> None:
+    def test_all_sections_are_enabled(self) -> None:
         by_title = {s.title: s for s in sections.PANEL_SECTIONS}
         self.assertIn("Red y Wi-Fi", by_title)
         self.assertIn("GPU", by_title)
@@ -189,8 +189,8 @@ class TestOtelaxPanelSections(unittest.TestCase):
         self.assertTrue(by_title["Actualizaciones y sistema"].enabled)
 
         disp = by_title["Pantalla y audio"]
-        self.assertFalse(disp.enabled)
-        self.assertEqual(disp.badge, "Próximamente")
+        self.assertTrue(disp.enabled)
+        self.assertEqual(disp.badge, "")
 
 
 if __name__ == "__main__":

@@ -89,8 +89,11 @@ echo "==> [02-packages] Installing Wayland-only Hyprland desktop stack"
     pavucontrol \
     thunar \
     pipewire \
+    pipewire-pulseaudio \
     wireplumber \
     NetworkManager \
+    NetworkManager-wifi \
+    wpa_supplicant \
     bluez
 
 echo "==> [02-packages] Verifying pinned Hyprland version (${HYPRLAND_VERSION})"
