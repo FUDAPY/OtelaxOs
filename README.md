@@ -25,7 +25,7 @@
 | **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
 | **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), `waybar`, `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper`, `hyprlock`, `hypridle` |
 | **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita sobre Flathub (`--user`), con pestañas «Curadas» (Programación y Gaming en `curated.json`) y «Explorar» |
-| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`) con Red y Wi-Fi (`nmcli`), GPU (`gpu-run`), Actualizaciones y sistema (`bootc` + `pkexec` + estado de Antigravity Hub) y Pantalla y audio («Próximamente») |
+| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`) con Red y Wi-Fi (`nmcli`), GPU (`gpu-run`), Actualizaciones y sistema (`bootc` + `pkexec` + estado de Antigravity Hub) y Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`) |
 | **GPU (Intel, AMD y NVIDIA)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Mesa Intel y AMD (`amdgpu`, `amd-gpu-firmware`, `x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrappers `/usr/bin/gpu-run` y `/usr/bin/prime-run` |
 | **Editor del sistema** | **VSCodium (`codium`)** desde el repositorio RPM oficial (sin VS Code propietario de Microsoft) |
 | **Programación** | `podman` (`podman.socket` activo), `podman-compose`, `buildah`, `skopeo`, `git`, `python3`, `nodejs`, `npm`, `rust`, `cargo`, `golang`, `gcc`, `gcc-c++`, `clang`, `make`, `cmake` |
@@ -104,7 +104,7 @@ Otelax OS cuenta con una **ISO netinstall** basada en la ISO oficial de Fedora 4
 - **Red y Wi-Fi:** estado de dispositivos Ethernet/Wi-Fi, listado de redes visibles, conexión con contraseña y desconexión vía `nmcli`.
 - **GPU:** detección de Intel, AMD, NVIDIA o configuraciones híbridas y estrategia activa reportada por `/usr/bin/gpu-run` sin permisos de `root`.
 - **Actualizaciones y sistema:** imagen activa mediante `bootc status --json`, cambio entre `:stable` y `:testing` o `bootc rollback` siempre con confirmación previa vía `pkexec`, y estado/versión local de Antigravity Hub sin `root`.
-- **Pantalla y audio:** entrada visible deshabilitada con etiqueta **«Próximamente»**.
+- **Pantalla, audio y Bluetooth:** control de audio con `wpctl` (PipeWire/WirePlumber: volumen, mute y salida predeterminada), consulta/configuración de monitores con `hyprctl monitors -j` y gestión básica de Bluetooth con `bluetoothctl`.
 
 ---
 
@@ -126,15 +126,15 @@ Cada paso es independiente: si Waydroid o Flatpak fallan, se registra `WARNING` 
 
 ## 🧪 Calidad y verificación
 
-Estado verificado en `origin/main` (`3f18e61`):
+Estado verificado en `origin/main` (`12694c5`):
 
 | Verificación | Qué valida | Estado actual |
 | :--- | :--- | :--- |
-| **Build OCI (`build.yml`, run `51409451354`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), ausencia de binarios propietarios y `bootc container lint` | ✅ `success` |
-| **Test (`test.yml`, run `51411259517`) — Unitarias y ShellCheck** | Paridad **50/50** en `ubuntu-latest` (con `shellcheck -x`) y en VM **Fedora 45 / Python 3.15.0**: `first-boot` 9/9, `gpu-run` 7/7, `panel network` 8/8, `JAJOGUA` 8/8, `JAJOGUA curadas` 9/9 y `Otelax Panel` 9/9 | ✅ `success` (50/50) |
+| **Build OCI (`build.yml`, run `51483095084`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), ausencia de binarios propietarios y `bootc container lint` | ✅ `success` |
+| **Test (`test.yml`, run `51484694865`) — Unitarias y ShellCheck** | `shellcheck -x` OK y paridad **58/58** en `ubuntu-latest` y VM **Fedora 45 / Python 3.15.0**: `first-boot` 9/9, `gpu-run` 7/7, `panel network` 8/8, `JAJOGUA` 8/8, `JAJOGUA curadas` 9/9, `Otelax Panel` 9/9 y `Pantalla/Audio/Bluetooth` 8/8 | ✅ `success` (58/58) |
 | **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `otelax-firstboot --dry-run`, versión `0.57.2`, sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | ✅ `success` |
-| **Promote to Stable (`promote.yml`, run `51414518347`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | ✅ `success` |
-| **Build Netinstall ISO (`iso.yml`, run `51414610258`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | ✅ `success` |
+| **Promote to Stable (`promote.yml`, run `51488284966`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | ✅ `success` |
+| **Build Netinstall ISO (`iso.yml`, run `51488339313`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | ✅ `success` |
 
 > **Limitaciones y elementos NO verificados en hardware físico real:**
 > La validación realizada hasta la fecha es 100 % automatizada (pruebas unitarias + VM Fedora 45 + QEMU headless). Queda pendiente la prueba en **hardware físico real** antes de publicar la primera GitHub Release de la ISO netinstall:
