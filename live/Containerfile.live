@@ -56,8 +56,11 @@ RUN set -euo pipefail && \
 COPY live/greetd-live.toml /etc/greetd/config.toml
 COPY live/iso.yaml /usr/lib/bootc-image-builder/iso.yaml
 
-# Disable first-boot downloads inside Live RAM session
-RUN systemctl mask otelax-firstboot.service
+# Disable and mask first-boot downloads inside Live RAM session
+RUN set -euo pipefail && \
+    (systemctl disable otelax-firstboot.service || true) && \
+    rm -f /etc/systemd/system/otelax-firstboot.service && \
+    ln -s /dev/null /etc/systemd/system/otelax-firstboot.service
 
 # Guard: ensure no proprietary binaries are bundled in the Live image
 RUN set -euo pipefail && \

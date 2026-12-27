@@ -44,7 +44,7 @@ class TestLiveIsoConfig(unittest.TestCase):
         self.assertIn("FROM ${BASE_IMAGE}", content)
         self.assertIn("dracut-live", content)
         self.assertIn("dmsquash-live", content)
-        self.assertIn("systemctl mask otelax-firstboot.service", content)
+        self.assertIn("ln -s /dev/null /etc/systemd/system/otelax-firstboot.service", content)
         self.assertIn("shimx64.efi", content)
         self.assertIn("mmx64.efi", content)
         self.assertIn("grubx64.efi", content)
