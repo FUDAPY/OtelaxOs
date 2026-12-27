@@ -58,7 +58,7 @@ jobs:
         uses: ublue-os/titanoboa@cb43b4bd9a015fa70dd12a92668fb8d928128416
         with:
           image-ref: localhost/otelax-live:latest
-          iso-dest: ${{ github.workspace }}/live-out/otelax-os-live.iso
+          iso-dest: ${{ github.workspace }}/otelax-os-live.iso
 
       - name: Rename ISO and generate SHA-256 checksum
         id: meta
