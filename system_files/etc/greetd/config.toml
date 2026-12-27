@@ -2,5 +2,5 @@
 vt = 1
 
 [default_session]
-command = "tuigreet --time --remember --cmd start-hyprland"
+command = "tuigreet --time --remember --greeting 'Otelax OS' --cmd start-hyprland"
 user = "greetd"

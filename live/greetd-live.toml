@@ -6,5 +6,5 @@ command = "start-hyprland"
 user = "liveuser"
 
 [default_session]
-command = "tuigreet --time --cmd start-hyprland"
+command = "tuigreet --time --greeting 'Otelax OS' --cmd start-hyprland"
 user = "greetd"

@@ -30,4 +30,32 @@ systemctl enable otelax-firstboot.service
 # Ensure graphical target is the default boot target
 systemctl set-default graphical.target
 
+# Apply Otelax OS branding (os-release, Plymouth watermark, and initramfs)
+if [[ -f /usr/lib/os-release ]]; then
+    sed -i \
+        -e 's/^NAME=.*/NAME="Otelax OS"/' \
+        -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Otelax OS 45"/' \
+        -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="otelax"/' \
+        -e 's|^HOME_URL=.*|HOME_URL="https://zetti.grupooh.online/"|' \
+        -e 's/^LOGO=.*/LOGO=otelax-logo/' \
+        /usr/lib/os-release
+    if ! grep -q '^ID_LIKE=' /usr/lib/os-release; then
+        printf 'ID_LIKE="fedora"\n' >> /usr/lib/os-release
+    fi
+fi
+
+if [[ -f /usr/share/pixmaps/otelax-watermark.png ]]; then
+    if [[ -d /usr/share/plymouth/themes/spinner ]]; then
+        cp -f /usr/share/pixmaps/otelax-watermark.png /usr/share/plymouth/themes/spinner/watermark.png
+    fi
+    cp -f /usr/share/pixmaps/otelax-watermark.png /usr/share/pixmaps/system-logo-white.png
+
+    KERNEL_PATH="$(find /usr/lib/modules -maxdepth 2 -type f -name 'vmlinuz' | head -n 1 || true)"
+    if [[ -n "${KERNEL_PATH}" ]] && command -v dracut >/dev/null 2>&1; then
+        KVER="$(basename "$(dirname "${KERNEL_PATH}")")"
+        echo "==> [03-services] Rebuilding initramfs with Otelax OS Plymouth watermark (${KVER})"
+        dracut --no-hostonly --kver "${KVER}" --reproducible --zstd -f "/usr/lib/modules/${KVER}/initramfs.img"
+    fi
+fi
+
 echo "==> [03-services] System services configuration completed"
