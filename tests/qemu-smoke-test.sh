@@ -219,4 +219,45 @@ fi
 REMOTE_EOF
 echo "==> [qemu-smoke] PASS: Electron sandbox readiness verified"
 
+# 6. Verify greetd login manager readiness
+echo "==> [qemu-smoke] Verifying greetd login manager readiness"
+run_ssh_script <<'REMOTE_EOF'
+GREETD_USER="$(awk -F'"' '/^[[:space:]]*user[[:space:]]*=/{print $2; exit}' /etc/greetd/config.toml)"
+if [[ -z "${GREETD_USER}" ]]; then
+    echo "ERROR: Could not parse user from /etc/greetd/config.toml" >&2
+    exit 1
+fi
+if ! id "${GREETD_USER}" >/dev/null 2>&1; then
+    echo "ERROR: Configured greetd user '${GREETD_USER}' does not exist" >&2
+    exit 1
+fi
+echo "    greetd user verified: ${GREETD_USER}"
+
+for bin in tuigreet start-hyprland; do
+    if ! command -v "${bin}" >/dev/null 2>&1; then
+        echo "ERROR: Required binary not found: ${bin}" >&2
+        exit 1
+    fi
+done
+
+if [[ ! -d /var/cache/tuigreet ]]; then
+    echo "ERROR: /var/cache/tuigreet directory is missing" >&2
+    exit 1
+fi
+CACHE_OWNER="$(stat -c '%U' /var/cache/tuigreet)"
+if [[ "${CACHE_OWNER}" != "${GREETD_USER}" ]]; then
+    echo "ERROR: /var/cache/tuigreet owner is '${CACHE_OWNER}', expected '${GREETD_USER}'" >&2
+    exit 1
+fi
+
+if ! systemctl is-active --quiet greetd.service; then
+    echo "ERROR: greetd.service is not active" >&2
+    systemctl status greetd.service --no-pager >&2 || true
+    journalctl -u greetd.service -b --no-pager | tail -n 30 >&2 || true
+    exit 1
+fi
+echo "    greetd.service is active"
+REMOTE_EOF
+echo "==> [qemu-smoke] PASS: greetd login manager readiness verified"
+
 echo "==> [qemu-smoke] ALL SMOKE TESTS PASSED"

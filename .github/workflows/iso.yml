@@ -80,7 +80,7 @@ jobs:
           trap cleanup EXIT
 
           echo "==> Downloading official Fedora 45 Cloud Base image"
-          curl -fsSL -o "${BASE_IMG}" "${FEDORA_CLOUD_URL}"
+          curl -fsSL --connect-timeout 30 --retry 5 --retry-delay 5 --retry-all-errors -C - -o "${BASE_IMG}" "${FEDORA_CLOUD_URL}"
           echo "${FEDORA_CLOUD_SHA256}  ${BASE_IMG}" | sha256sum -c -
           qemu-img resize "${BASE_IMG}" 20G
 

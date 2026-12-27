@@ -138,7 +138,7 @@ detect_hub_executable() {
 }
 
 log "Resolving latest Antigravity Hub (Linux x64) URL from ${DOWNLOAD_PAGE_URL}"
-if ! PAGE_HTML="$(curl -fsSL "${DOWNLOAD_PAGE_URL}")"; then
+if ! PAGE_HTML="$(curl -fsSL --connect-timeout 30 --retry 3 --retry-delay 5 "${DOWNLOAD_PAGE_URL}")"; then
     log "ERROR: Failed to fetch ${DOWNLOAD_PAGE_URL}"
     exit 1
 fi
@@ -179,7 +179,7 @@ TARBALL_FILE="${WORK_DIR}/Antigravity.tar.gz"
 STAGE_DIR="${WORK_DIR}/stage"
 
 log "Downloading Antigravity Hub ${HUB_VERSION} to temporary directory"
-if ! curl -fsSL -D "${HEADERS_FILE}" -o "${TARBALL_FILE}" "${HUB_URL}"; then
+if ! curl -fsSL --connect-timeout 30 --retry 3 --retry-delay 5 -D "${HEADERS_FILE}" -o "${TARBALL_FILE}" "${HUB_URL}"; then
     log "ERROR: Failed to download tarball from ${HUB_URL}"
     exit 1
 fi
