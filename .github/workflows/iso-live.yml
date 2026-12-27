@@ -1,0 +1,128 @@
+name: Build Live ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Otelax OS image tag in GHCR to build Live ISO from"
+        required: false
+        default: "stable"
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: fudapy/otelaxos
+
+jobs:
+  build-live-iso:
+    name: Build & Smoke Test Live ISO (UEFI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space for Live ISO build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install podman, QEMU, OVMF and xorriso
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman qemu-system-x86 ovmf xorriso
+
+      - name: Log in to GHCR (root podman storage for Titanoboa)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login "${REGISTRY}" -u "${{ github.actor }}" --password-stdin
+
+      - name: Build derived Live container image (root podman storage)
+        env:
+          IMAGE_TAG: ${{ github.event.inputs.image_tag || 'stable' }}
+        run: |
+          set -euo pipefail
+          BASE_IMAGE="${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+          echo "==> Building localhost/otelax-live:latest from ${BASE_IMAGE}"
+          sudo podman build \
+            --build-arg "BASE_IMAGE=${BASE_IMAGE}" \
+            -f live/Containerfile.live \
+            -t localhost/otelax-live:latest .
+
+      # Pinned to verified commit of ublue-os/titanoboa (2026-11-28)
+      - name: Generate Live ISO with Titanoboa
+        id: titanoboa
+        uses: ublue-os/titanoboa@cb43b4bd9a015fa70dd12a92668fb8d928128416
+        with:
+          image-ref: localhost/otelax-live:latest
+          iso-dest: ${{ github.workspace }}/live-out/otelax-os-live.iso
+
+      - name: Rename ISO and generate SHA-256 checksum
+        id: meta
+        env:
+          IMAGE_TAG: ${{ github.event.inputs.image_tag || 'stable' }}
+          SRC_ISO: ${{ steps.titanoboa.outputs.iso-dest }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          ISO_NAME="otelax-os-live-${IMAGE_TAG}-${SHORT_SHA}-x86_64.iso"
+          OUT_DIR="${RUNNER_TEMP}/live-artifact"
+          mkdir -p "${OUT_DIR}"
+          mv "${SRC_ISO}" "${OUT_DIR}/${ISO_NAME}"
+          (cd "${OUT_DIR}" && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
+          ls -lh "${OUT_DIR}"
+          echo "iso_path=${OUT_DIR}/${ISO_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "out_dir=${OUT_DIR}" >> "${GITHUB_OUTPUT}"
+
+      - name: Verify ISO LiveOS layout and basic UEFI QEMU boot
+        env:
+          ISO_PATH: ${{ steps.meta.outputs.iso_path }}
+        run: |
+          set -euo pipefail
+          echo "==> Verifying /LiveOS/squashfs.img and EFI boot entries inside Live ISO"
+          xorriso -indev "${ISO_PATH}" -find /LiveOS /EFI /images/pxeboot -maxdepth 3 2>/dev/null | tee /tmp/live-iso-tree.txt
+          grep -q '/LiveOS/squashfs.img' /tmp/live-iso-tree.txt
+          grep -q '/images/pxeboot/vmlinuz' /tmp/live-iso-tree.txt
+          grep -q '/images/pxeboot/initrd.img' /tmp/live-iso-tree.txt
+
+          OVMF_CODE="/usr/share/OVMF/OVMF_CODE_4M.fd"
+          OVMF_VARS="/usr/share/OVMF/OVMF_VARS_4M.fd"
+          test -f "${OVMF_CODE}" && test -f "${OVMF_VARS}"
+          VARS_COPY="${RUNNER_TEMP}/OVMF_VARS_LIVE.fd"
+          cp -f "${OVMF_VARS}" "${VARS_COPY}"
+
+          ACCEL_ARGS=(-accel tcg -cpu max)
+          if [[ -r /dev/kvm ]] && [[ -w /dev/kvm ]]; then
+            ACCEL_ARGS=(-enable-kvm -cpu host)
+          fi
+
+          echo "==> Smoke booting Live ISO in QEMU UEFI for 15s"
+          timeout 15s qemu-system-x86_64 \
+            -machine q35 \
+            "${ACCEL_ARGS[@]}" \
+            -m 2048 \
+            -smp 2 \
+            -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
+            -drive "if=pflash,format=raw,file=${VARS_COPY}" \
+            -display none \
+            -serial "file:${RUNNER_TEMP}/live-serial.log" \
+            -cdrom "${ISO_PATH}" \
+            -boot d || rc=$?
+          rc="${rc:-0}"
+          if [[ "${rc}" -ne 0 && "${rc}" -ne 124 ]]; then
+            echo "ERROR: QEMU exited unexpectedly with code ${rc}" >&2
+            tail -n 40 "${RUNNER_TEMP}/live-serial.log" >&2 || true
+            exit 1
+          fi
+          echo "==> Live ISO UEFI QEMU smoke check passed (exit=${rc})"
+
+      - name: Upload Live ISO artifact (no public release yet)
+        uses: actions/upload-artifact@v4
+        with:
+          name: otelax-os-live-iso
+          path: ${{ steps.meta.outputs.out_dir }}/*
+          retention-days: 7
+          if-no-files-found: error

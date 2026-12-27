@@ -1,0 +1,67 @@
+ARG BASE_IMAGE=ghcr.io/fudapy/otelaxos:stable
+
+FROM ${BASE_IMAGE}
+
+# Install Live ISO dependencies and UEFI boot binaries required by Titanoboa contract v0.1.0
+RUN set -euo pipefail && \
+    DNF_CMD="dnf5" && \
+    command -v dnf5 >/dev/null 2>&1 || DNF_CMD="dnf" && \
+    "${DNF_CMD}" install -y \
+        dracut-live \
+        livesys-scripts \
+        shim-x64 \
+        grub2-efi-x64 \
+        grub2-efi-x64-cdboot \
+        squashfs-tools && \
+    "${DNF_CMD}" clean all && \
+    rm -rf /var/cache/dnf /var/cache/libdnf5
+
+# Ensure UEFI binaries exist at /boot/efi/EFI/fedora and /boot/efi/EFI/BOOT for Titanoboa uefi.img
+RUN set -euo pipefail && \
+    mkdir -p /boot/efi/EFI/fedora /boot/efi/EFI/BOOT && \
+    for bin in shimx64.efi mmx64.efi grubx64.efi gcdx64.efi; do \
+        if [[ ! -f "/boot/efi/EFI/fedora/${bin}" ]]; then \
+            src="$(find /usr/lib/efi /boot/efi -type f -name "${bin}" | head -n 1 || true)"; \
+            test -n "${src}" || { echo "ERROR: Required UEFI binary missing: ${bin}" >&2; exit 1; }; \
+            cp -f "${src}" "/boot/efi/EFI/fedora/${bin}"; \
+        fi; \
+    done && \
+    if [[ ! -f /boot/efi/EFI/BOOT/BOOTX64.EFI ]]; then \
+        cp -f /boot/efi/EFI/fedora/shimx64.efi /boot/efi/EFI/BOOT/BOOTX64.EFI; \
+    fi
+
+# Rebuild initramfs with dmsquash-live support for the single kernel installed in the image
+RUN set -euo pipefail && \
+    KERNEL_PATH="$(find /usr/lib/modules -maxdepth 2 -type f -name 'vmlinuz' | head -n 1 || true)" && \
+    test -n "${KERNEL_PATH}" || { echo "ERROR: No vmlinuz found under /usr/lib/modules" >&2; exit 1; } && \
+    KVER="$(basename "$(dirname "${KERNEL_PATH}")")" && \
+    dracut --no-hostonly --kver "${KVER}" --reproducible --zstd -v \
+        --add "dmsquash-live dmsquash-live-autooverlay" \
+        -f "/usr/lib/modules/${KVER}/initramfs.img"
+
+# Create passwordless liveuser with desktop skeleton config and sudoers rule
+RUN set -euo pipefail && \
+    if ! id liveuser >/dev/null 2>&1; then \
+        useradd -m -G wheel -s /bin/bash liveuser; \
+    fi && \
+    passwd -d liveuser && \
+    cp -a /etc/skel/. /home/liveuser/ && \
+    chown -R liveuser:liveuser /home/liveuser && \
+    printf 'liveuser ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/liveuser && \
+    chmod 0440 /etc/sudoers.d/liveuser && \
+    mkdir -p /usr/lib/tmpfiles.d && \
+    printf 'Z /home/liveuser - liveuser liveuser -\n' > /usr/lib/tmpfiles.d/otelax-liveuser.conf
+
+# Apply Live session greetd autologin and Titanoboa iso.yaml contract
+COPY live/greetd-live.toml /etc/greetd/config.toml
+COPY live/iso.yaml /usr/lib/bootc-image-builder/iso.yaml
+
+# Disable first-boot downloads inside Live RAM session
+RUN systemctl mask otelax-firstboot.service
+
+# Guard: ensure no proprietary binaries are bundled in the Live image
+RUN set -euo pipefail && \
+    if [[ -e /var/opt/antigravity ]] || [[ -x /usr/bin/code ]]; then \
+        echo "ERROR: Forbidden proprietary binary detected in Live image." >&2; \
+        exit 1; \
+    fi

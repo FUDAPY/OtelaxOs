@@ -1,0 +1,11 @@
+label: OtelaxOS-Live
+grub2:
+  default: 0
+  timeout: 10
+  entries:
+    - name: "Otelax OS Live (Hyprland)"
+      linux: "/images/pxeboot/vmlinuz quiet root=live:CDLABEL=OtelaxOS-Live rd.live.image enforcing=0"
+      initrd: "/images/pxeboot/initrd.img"
+    - name: "Otelax OS Live (Graficos basicos / nomodeset)"
+      linux: "/images/pxeboot/vmlinuz quiet root=live:CDLABEL=OtelaxOS-Live rd.live.image enforcing=0 nomodeset"
+      initrd: "/images/pxeboot/initrd.img"

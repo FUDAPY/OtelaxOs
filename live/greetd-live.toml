@@ -1,0 +1,10 @@
+[terminal]
+vt = 1
+
+[initial_session]
+command = "start-hyprland"
+user = "liveuser"
+
+[default_session]
+command = "tuigreet --time --cmd start-hyprland"
+user = "greetd"
