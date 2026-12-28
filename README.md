@@ -24,7 +24,7 @@
 | Componente | Especificación verificada en el repositorio |
 | :--- | :--- |
 | **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
-| **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), `waybar`, `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper`, `hyprlock`, `hypridle` |
+| **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), barra superior flotante (`waybar` con Wi-Fi, Bluetooth, volumen, CPU/RAM, batería, `tray` y acceso rápido a `otelax-panel`), dock inferior flotante (`otelax-dock`, GTK4 + `gtk4-layer-shell`), reloj grande en español (`otelax-desktop-clock`, GTK4 + `gtk4-layer-shell`), iconos/carpetas en escritorio (`pcmanfm-qt --desktop` + `layer-shell-qt`, tema `Papirus-Dark`, `xdg-user-dirs`), `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper` (respaldo), `hyprlock`, `hypridle` |
 | **Identidad visual** | Plymouth con logotipo propio (`/usr/share/pixmaps/otelax-watermark.png` y `/usr/share/pixmaps/otelax-logo.png`), saludo `Otelax OS` en `tuigreet`, `/usr/lib/os-release` (`Otelax OS 45`, `ID_LIKE="fedora"`) y fondo `/usr/share/backgrounds/otelax/wallpaper.png` configurado en `hyprpaper` |
 | **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita sobre Flathub (`--user`), con pestañas «Curadas» (Programación y Gaming en `curated.json`) y «Explorar» |
 | **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`) con Red y Wi-Fi (`nmcli`), GPU (`gpu-run`), Actualizaciones y sistema (`bootc` + `pkexec` + estado de Antigravity Hub) y Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`) |
@@ -139,16 +139,16 @@ Cada paso es independiente: si Waydroid o Flatpak fallan, se registra `WARNING` 
 
 ## Calidad y verificación
 
-Estado verificado en `origin/main` (`a6d5f6a` / `c82dcd6` / `4d0138a`):
+Estado verificado en `origin/main` (`25c1e0d`):
 
 | Verificación | Qué valida | Estado actual |
 | :--- | :--- | :--- |
-| **Build OCI (`build.yml`, run `52192602523`, `a6d5f6a`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), identidad visual de Otelax OS, ausencia de binarios propietarios y `bootc container lint` | `success` |
-| **Test (`test.yml`, run `52190889535`, `c82dcd6`) — Unitarias y ShellCheck** | `shellcheck -x` OK y 62 pruebas unitarias en `ubuntu-latest` y VM **Fedora 45** (`first-boot`, `gpu-run`, `panel network`, `JAJOGUA`, `JAJOGUA curadas`, `Otelax Panel`, `Pantalla/Audio/Bluetooth` y configuración de ISO Live) | `success` |
+| **Build OCI (`build.yml`, run `52212718383`, `25c1e0d`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), identidad visual de Otelax OS, paquetes de escritorio de Fase 12, ausencia de binarios propietarios y `bootc container lint` | `success` |
+| **Test (`test.yml`, run `52213921979`, `25c1e0d`) — Unitarias y ShellCheck** | `shellcheck -x` OK y 69 pruebas unitarias en `ubuntu-latest` y VM **Fedora 45** (`first-boot`, `gpu-run`, `panel network`, `JAJOGUA`, `JAJOGUA curadas`, `Otelax Panel`, `Pantalla/Audio/Bluetooth`, `test-live-iso-config.py` y `test-otelax-desktop.py`) | `success` |
 | **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `greetd.service` activo con usuario `greetd`, `otelax-firstboot --dry-run`, versión `0.57.2`, sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | `success` |
-| **Promote to Stable (`promote.yml`, run `52194640292`, `a6d5f6a`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | `success` |
-| **Build Netinstall ISO (`iso.yml`, run `52181198351`, `4d0138a`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | `success` |
-| **Build Live ISO (`iso-live.yml`, run `52192619051`, `a6d5f6a`)** | Construcción con `ublue-os/titanoboa`, verificación de layout (`/LiveOS/squashfs.img`, `/images/pxeboot/{vmlinuz,initrd.img}`, `/EFI/BOOT/BOOTX64.EFI`), smoke boot UEFI en QEMU y publicación del artifact `otelax-os-live-iso` (7 días) | `success` |
+| **Promote to Stable (`promote.yml`, run `52217086172`, `25c1e0d`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | `success` |
+| **Build Netinstall ISO (`iso.yml`, run `52217127825`, `25c1e0d`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | `success` |
+| **Build Live ISO (`iso-live.yml`, run `52217135401`, `25c1e0d`)** | Construcción con `ublue-os/titanoboa`, verificación de layout (`/LiveOS/squashfs.img`, `/images/pxeboot/{vmlinuz,initrd.img}`, `/EFI/BOOT/{BOOTX64.EFI,grubx64.efi,mmx64.efi,grub.cfg}`), arranque UEFI verificado en QEMU local y publicación del artifact `otelax-os-live-iso` (7 días) | `success` |
 
 > **Limitaciones y elementos NO verificados en hardware físico real:**
 > La validación realizada hasta la fecha es 100 % automatizada (pruebas unitarias + VM Fedora 45 + QEMU headless). Queda pendiente la prueba en **hardware físico real** antes de publicar la primera GitHub Release de la ISO netinstall:
