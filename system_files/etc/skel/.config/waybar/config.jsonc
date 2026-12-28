@@ -1,43 +1,71 @@
 {
   "layer": "top",
   "position": "top",
-  "height": 28,
+  "height": 34,
+  "margin-top": 8,
+  "margin-left": 16,
+  "margin-right": 16,
   "spacing": 6,
   "modules-left": ["hyprland/workspaces"],
   "modules-center": ["clock"],
-  "modules-right": ["cpu", "memory", "pulseaudio", "network", "battery", "tray"],
+  "modules-right": [
+    "network",
+    "bluetooth",
+    "pulseaudio",
+    "cpu",
+    "memory",
+    "battery",
+    "tray",
+    "custom/panel"
+  ],
   "hyprland/workspaces": {
     "format": "{id}",
     "on-click": "activate"
   },
   "clock": {
-    "format": "{:%a %d %b  %H:%M}",
-    "tooltip-format": "{:%Y-%m-%d}"
+    "format": "{:%a %d %b · %H:%M}",
+    "tooltip-format": "{:%Y-%m-%d %H:%M}"
+  },
+  "network": {
+    "format-wifi": "\uf1eb {essid}",
+    "format-ethernet": "\uf6ff ETH",
+    "format-disconnected": "\uf127 OFFLINE",
+    "tooltip-format": "{ifname}: {ipaddr}",
+    "on-click": "otelax-panel"
+  },
+  "bluetooth": {
+    "format": "\uf293 {status}",
+    "format-connected": "\uf293 {num_connections}",
+    "format-disabled": "\uf293 OFF",
+    "tooltip-format": "{controller_alias}\t{controller_address}",
+    "tooltip-format-connected": "{controller_alias}\n{device_enumerate}",
+    "tooltip-format-enumerate-connected": "{device_alias}",
+    "on-click": "otelax-panel"
+  },
+  "pulseaudio": {
+    "format": "\uf028 {volume}%",
+    "format-muted": "\uf6a9 MUTE",
+    "on-click": "otelax-panel"
   },
   "cpu": {
     "interval": 5,
-    "format": "CPU {usage}%"
+    "format": "\uf2db {usage}%"
   },
   "memory": {
     "interval": 5,
-    "format": "RAM {used:0.1f}G"
-  },
-  "pulseaudio": {
-    "format": "VOL {volume}%",
-    "format-muted": "MUTED",
-    "on-click": "pavucontrol"
-  },
-  "network": {
-    "format-wifi": "WIFI {essid}",
-    "format-ethernet": "ETH",
-    "format-disconnected": "OFFLINE"
+    "format": "\uf538 {used:0.1f}G"
   },
   "battery": {
     "interval": 15,
-    "format": "BAT {capacity}%",
-    "format-charging": "CHG {capacity}%"
+    "format": "\uf240 {capacity}%",
+    "format-charging": "\uf0e7 {capacity}%"
   },
   "tray": {
     "spacing": 8
+  },
+  "custom/panel": {
+    "format": "\uf1de",
+    "tooltip-format": "Otelax Panel",
+    "on-click": "otelax-panel"
   }
 }

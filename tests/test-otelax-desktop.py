@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Offline unit tests for Phase 12 Otelax OS desktop components (no GTK)."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DESKTOP_LIB = REPO_ROOT / "system_files" / "usr" / "lib" / "otelax-desktop"
+SKEL_CONFIG = REPO_ROOT / "system_files" / "etc" / "skel" / ".config"
+
+sys.path.insert(0, str(DESKTOP_LIB))
+
+from clock_format import SPANISH_MONTHS, SPANISH_WEEKDAYS, format_spanish_clock  # noqa: E402
+from dock_model import DEFAULT_PINNED_ITEMS, load_pinned_items  # noqa: E402
+
+
+class TestOtelaxDesktop(unittest.TestCase):
+    def test_spanish_clock_all_weekdays(self) -> None:
+        # 2026-12-21 is a Monday; iterate through Sunday 2026-12-27
+        for offset, expected in enumerate(SPANISH_WEEKDAYS):
+            dt = datetime(2026, 12, 21 + offset, 9, 5)
+            out = format_spanish_clock(dt)
+            self.assertEqual(out["weekday"], expected)
+            self.assertEqual(out["time"], "— 09:05 —")
+
+    def test_spanish_clock_all_months(self) -> None:
+        for month_idx, expected_month in enumerate(SPANISH_MONTHS, start=1):
+            dt = datetime(2026, month_idx, 3, 23, 40)
+            out = format_spanish_clock(dt)
+            self.assertEqual(out["date"], f"03 {expected_month} 2026")
+            self.assertEqual(out["time"], "— 23:40 —")
+
+    def test_pinned_json_loads_valid_defaults(self) -> None:
+        pinned_path = SKEL_CONFIG / "otelax-dock" / "pinned.json"
+        items = load_pinned_items(pinned_path)
+        self.assertGreaterEqual(len(items), 6)
+        ids = [item.item_id for item in items]
+        self.assertEqual(len(ids), len(set(ids)))
+        for required in ("apps", "files", "terminal", "editor", "store", "panel"):
+            self.assertIn(required, ids)
+        for item in items:
+            self.assertTrue(item.command)
+
+    def test_pinned_loader_falls_back_on_invalid_or_missing_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing.json"
+            self.assertEqual(load_pinned_items(missing), DEFAULT_PINNED_ITEMS)
+
+            broken = Path(tmp) / "broken.json"
+            broken.write_text("{not valid json", encoding="utf-8")
+            self.assertEqual(load_pinned_items(broken), DEFAULT_PINNED_ITEMS)
+
+            bad_schema = Path(tmp) / "bad.json"
+            bad_schema.write_text(json.dumps([{"id": "x"}]), encoding="utf-8")
+            self.assertEqual(load_pinned_items(bad_schema), DEFAULT_PINNED_ITEMS)
+
+    def test_waybar_config_contains_required_modules(self) -> None:
+        cfg_path = SKEL_CONFIG / "waybar" / "config.jsonc"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        right = cfg["modules-right"]
+        for mod in ("network", "bluetooth", "pulseaudio", "tray", "custom/panel"):
+            self.assertIn(mod, right)
+        self.assertEqual(cfg["network"]["on-click"], "otelax-panel")
+        self.assertEqual(cfg["bluetooth"]["on-click"], "otelax-panel")
+        self.assertEqual(cfg["pulseaudio"]["on-click"], "otelax-panel")
+        self.assertEqual(cfg["custom/panel"]["on-click"], "otelax-panel")
+
+    def test_pcmanfm_qt_config_uses_otelax_wallpaper(self) -> None:
+        conf_path = SKEL_CONFIG / "pcmanfm-qt" / "default" / "settings.conf"
+        content = conf_path.read_text(encoding="utf-8")
+        self.assertIn("Wallpaper=/usr/share/backgrounds/otelax/wallpaper.png", content)
+        self.assertIn("IconThemeName=Papirus-Dark", content)
+
+    def test_hyprland_lua_autostarts_phase12_components(self) -> None:
+        lua_path = SKEL_CONFIG / "hypr" / "hyprland.lua"
+        content = lua_path.read_text(encoding="utf-8")
+        for expected in (
+            "xdg-user-dirs-update",
+            "waybar",
+            "pcmanfm-qt --desktop",
+            "otelax-desktop-clock",
+            "otelax-dock",
+        ):
+            self.assertIn(expected, content)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

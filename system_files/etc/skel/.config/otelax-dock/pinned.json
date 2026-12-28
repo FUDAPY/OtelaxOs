@@ -1,0 +1,44 @@
+[
+  {
+    "id": "apps",
+    "label": "Aplicaciones",
+    "icon": "view-app-grid-symbolic",
+    "command": ["fuzzel"]
+  },
+  {
+    "id": "files",
+    "label": "Archivos",
+    "icon": "system-file-manager",
+    "command": ["thunar"]
+  },
+  {
+    "id": "terminal",
+    "label": "Terminal",
+    "icon": "utilities-terminal",
+    "command": ["foot"]
+  },
+  {
+    "id": "editor",
+    "label": "VSCodium",
+    "icon": "vscodium",
+    "command": ["codium"]
+  },
+  {
+    "id": "store",
+    "label": "JAJOGUA",
+    "icon": "system-software-install",
+    "command": ["jajogua"]
+  },
+  {
+    "id": "panel",
+    "label": "Otelax Panel",
+    "icon": "preferences-system",
+    "command": ["otelax-panel"]
+  },
+  {
+    "id": "steam",
+    "label": "Steam",
+    "icon": "steam",
+    "command": ["steam"]
+  }
+]

@@ -94,7 +94,14 @@ echo "==> [02-packages] Installing Wayland-only Hyprland desktop stack"
     NetworkManager \
     NetworkManager-wifi \
     wpa_supplicant \
-    bluez
+    bluez \
+    gtk4-layer-shell \
+    pcmanfm-qt \
+    layer-shell-qt \
+    fontawesome-fonts-all \
+    jetbrains-mono-fonts \
+    papirus-icon-theme \
+    xdg-user-dirs
 
 echo "==> [02-packages] Verifying pinned Hyprland version (${HYPRLAND_VERSION})"
 INSTALLED_HYPRLAND_VERSION="$(rpm -q --qf '%{VERSION}\n' hyprland)"
