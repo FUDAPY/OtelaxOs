@@ -1,4 +1,4 @@
-# 🐧 Otelax OS
+# Otelax OS
 
 **Distribución de escritorio Linux inmutable, ligera y solo Wayland para programadores y gamers, basada en Fedora Atomic (`bootc`) e Hyprland.**
 
@@ -6,24 +6,26 @@
 [![Test](https://github.com/FUDAPY/OtelaxOs/actions/workflows/test.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/test.yml)
 [![Promote to Stable](https://github.com/FUDAPY/OtelaxOs/actions/workflows/promote.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/promote.yml)
 [![Build Netinstall ISO](https://github.com/FUDAPY/OtelaxOs/actions/workflows/iso.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/iso.yml)
+[![Build Live ISO](https://github.com/FUDAPY/OtelaxOs/actions/workflows/iso-live.yml/badge.svg)](https://github.com/FUDAPY/OtelaxOs/actions/workflows/iso-live.yml)
 
 **Desarrollador:** Giuliano Catella - Grupo Otelax Holding Paraguay, División Tecnológica ZETTI DIGITAL PY — https://zetti.grupooh.online/  
 **Repositorio:** `https://github.com/FUDAPY/OtelaxOs`
 
 ---
 
-## 📋 Resumen ejecutivo
+## Resumen ejecutivo
 
 **Otelax OS** es una distribución de escritorio atómica de bajo consumo de RAM diseñada para desarrolladores y jugadores en equipos `x86_64` (incluyendo portátiles híbridos Intel iGPU + NVIDIA dGPU). Está construida sobre **Fedora Atomic 45 (`bootc` + `rpm-ostree`)** con **Hyprland** como único compositor Wayland, módulos del kernel **NVIDIA Open** precompilados dentro de la imagen y despliegue atómico con rollback garantizado vía `bootc`.
 
 ---
 
-## ⚙️ Especificaciones técnicas
+## Especificaciones técnicas
 
 | Componente | Especificación verificada en el repositorio |
 | :--- | :--- |
 | **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
 | **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), `waybar`, `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper`, `hyprlock`, `hypridle` |
+| **Identidad visual** | Plymouth con logotipo propio (`/usr/share/pixmaps/otelax-watermark.png` y `/usr/share/pixmaps/otelax-logo.png`), saludo `Otelax OS` en `tuigreet`, `/usr/lib/os-release` (`Otelax OS 45`, `ID_LIKE="fedora"`) y fondo `/usr/share/backgrounds/otelax/wallpaper.png` configurado en `hyprpaper` |
 | **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita sobre Flathub (`--user`), con pestañas «Curadas» (Programación y Gaming en `curated.json`) y «Explorar» |
 | **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`) con Red y Wi-Fi (`nmcli`), GPU (`gpu-run`), Actualizaciones y sistema (`bootc` + `pkexec` + estado de Antigravity Hub) y Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`) |
 | **GPU (Intel, AMD y NVIDIA)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Mesa Intel y AMD (`amdgpu`, `amd-gpu-firmware`, `x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrappers `/usr/bin/gpu-run` y `/usr/bin/prime-run` |
@@ -35,12 +37,12 @@
 
 ---
 
-## 📦 Descargas y cambio de imagen
+## Descargas y cambio de imagen
 
 | Canal | Imagen OCI | Estado |
 | :--- | :--- | :--- |
-| **Estable (`:stable`)** | `ghcr.io/fudapy/otelaxos:stable` | ✅ Publicado en GHCR *(promovido automáticamente tras pasar `Build` y `Test` en `main`)* |
-| **Testing (`:testing`)** | `ghcr.io/fudapy/otelaxos:testing` | ✅ Publicado en GHCR *(imagen más reciente compilada en CI)* |
+| **Estable (`:stable`)** | `ghcr.io/fudapy/otelaxos:stable` | Publicado en GHCR *(promovido automáticamente tras pasar `Build` y `Test` en `main`)* |
+| **Testing (`:testing`)** | `ghcr.io/fudapy/otelaxos:testing` | Publicado en GHCR *(imagen más reciente compilada en CI)* |
 
 ### Instalar o cambiar de canal (`bootc switch`)
 
@@ -78,26 +80,37 @@ sudo systemctl reboot
 
 ---
 
-## 💿 Instalador (ISO netinstall)
+## Instaladores (ISO netinstall e ISO Live UEFI)
+
+### ISO netinstall
 
 Otelax OS cuenta con una **ISO netinstall** basada en la ISO oficial de Fedora 45 (`Fedora-Everything-netinst-x86_64-45-1.4.iso`, verificada por SHA-256) con el Kickstart [kickstart/otelax.ks](kickstart/otelax.ks) incrustado mediante `mkksiso` ([scripts/build-iso.sh](scripts/build-iso.sh)).
 
-- **Cómo funciona:** Anaconda arranca desde la ISO en modo interactivo (idioma, teclado, zona horaria, particionado y cuenta de usuario) y está configurado para descargar e instalar la imagen OCI por red directamente desde `ghcr.io/fudapy/otelaxos:stable` mediante `bootc` *(instalación de punta a punta pendiente de verificar)*.
-- **Estado de distribución:** actualmente la ISO y su archivo `.sha256` se generan automáticamente en GitHub Actions (`Build Netinstall ISO`) como **artifact temporal de 7 días**. **No existe todavía una GitHub Release pública.**
+- **Cómo funciona:** Anaconda arranca desde la ISO en modo interactivo (idioma, teclado, zona horaria, particionado y cuenta de usuario) y descarga e instala la imagen OCI por red directamente desde `ghcr.io/fudapy/otelaxos:stable` mediante `bootc` *(instalación completa verificada en QEMU local)*.
+- **Estado de distribución:** la ISO (~1.2 GB) y su archivo `.sha256` se generan automáticamente en GitHub Actions (`Build Netinstall ISO`) como **artifact temporal de 7 días**. **No existe todavía una GitHub Release pública.**
+
+### ISO Live UEFI
+
+Otelax OS dispone de una **ISO Live UEFI** (`x86_64`) construida a partir de `ghcr.io/fudapy/otelaxos:stable` con `ublue-os/titanoboa` vía [.github/workflows/iso-live.yml](.github/workflows/iso-live.yml) ([live/Containerfile.live](live/Containerfile.live), [live/iso.yaml](live/iso.yaml), [live/greetd-live.toml](live/greetd-live.toml)).
+
+- **Cómo funciona:** arranca una sesión en vivo con inicio automático del usuario `liveuser` hacia Hyprland (con respaldo en `greetd` / `tuigreet`). El menú GRUB2 incluye la entrada estándar (`Otelax OS Live (Hyprland)`) y una entrada segura (`Otelax OS Live (Graficos basicos / nomodeset)`).
+- **Estado de distribución:** se genera bajo demanda (`workflow_dispatch`) y se publica como artifact `otelax-os-live-iso` (~4.55 GB, retención de 7 días) con archivo `.sha256`.
+
+> **Nota sobre GitHub Releases:** GitHub Releases impone un límite máximo de **2 GiB por archivo**. La ISO netinstall (~1.2 GB) cabe en un único archivo; la ISO Live UEFI (~4.55 GB) requiere dividirse en partes menores a 2 GiB (por ejemplo, `.part-aa`, `.part-ab`, `.part-ac` con su `.sha256`) para publicarse en GitHub Releases.
 
 ---
 
-## 🛍️ Tienda JAJOGUA
+## Tienda JAJOGUA
 
 **JAJOGUA** (`/usr/bin/jajogua`, lanzador en el menú vía `/usr/share/applications/jajogua.desktop`) es la tienda de aplicaciones propia de Otelax OS en **GTK4 + libadwaita**:
 
 - **Fuente:** **Flathub** en modo usuario (`flatpak --user`, sin requerir permisos de `root`). Las aplicaciones Flatpak instaladas a nivel `--system` se muestran en solo lectura con la etiqueta `"Sistema"` y no se desinstalan desde JAJOGUA.
-- **Pestaña «Curadas»:** categorías **Programación** y **Gaming** definidas en `curated.json`, con insignia explícita de verificación en Flathub (`✅ Verificada en Flathub` / `⚠️ Sin verificación de Flathub`).
+- **Pestaña «Curadas»:** categorías **Programación** y **Gaming** definidas en `curated.json`, con insignia explícita de verificación en Flathub (`Verificada en Flathub` / `Sin verificación de Flathub`).
 - **Pestaña «Explorar»:** catálogo híbrido con índice AppStream local para búsqueda offline (sincronizable con el botón **Sincronizar** o `flatpak update --user --appstream`) y consulta bajo demanda por HTTPS a la API v2 de Flathub para detalles extendidos.
 
 ---
 
-## 🎛️ Otelax Panel
+## Otelax Panel
 
 **Otelax Panel** (`/usr/bin/otelax-panel`, lanzador en el menú vía `/usr/share/applications/otelax-panel.desktop`) es el panel de control unificado de Otelax OS en **GTK4 + libadwaita** (`Adw.NavigationSplitView`), con cuatro secciones en barra lateral:
 
@@ -108,7 +121,7 @@ Otelax OS cuenta con una **ISO netinstall** basada en la ISO oficial de Fedora 4
 
 ---
 
-## 🚀 Primer arranque
+## Primer arranque
 
 Al iniciar por primera vez con red disponible (`network-online.target`), `otelax-firstboot.service` ejecuta `/usr/bin/otelax-firstboot` sin invocar `rpm-ostree`:
 
@@ -124,17 +137,18 @@ Cada paso es independiente: si Waydroid o Flatpak fallan, se registra `WARNING` 
 
 ---
 
-## 🧪 Calidad y verificación
+## Calidad y verificación
 
-Estado verificado en `origin/main` (`12694c5`):
+Estado verificado en `origin/main` (`a6d5f6a` / `c82dcd6` / `4d0138a`):
 
 | Verificación | Qué valida | Estado actual |
 | :--- | :--- | :--- |
-| **Build OCI (`build.yml`, run `51483095084`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), ausencia de binarios propietarios y `bootc container lint` | ✅ `success` |
-| **Test (`test.yml`, run `51484694865`) — Unitarias y ShellCheck** | `shellcheck -x` OK y paridad **58/58** en `ubuntu-latest` y VM **Fedora 45 / Python 3.15.0**: `first-boot` 9/9, `gpu-run` 7/7, `panel network` 8/8, `JAJOGUA` 8/8, `JAJOGUA curadas` 9/9, `Otelax Panel` 9/9 y `Pantalla/Audio/Bluetooth` 8/8 | ✅ `success` (58/58) |
-| **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `otelax-firstboot --dry-run`, versión `0.57.2`, sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | ✅ `success` |
-| **Promote to Stable (`promote.yml`, run `51488284966`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | ✅ `success` |
-| **Build Netinstall ISO (`iso.yml`, run `51488339313`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | ✅ `success` |
+| **Build OCI (`build.yml`, run `52192602523`, `a6d5f6a`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), identidad visual de Otelax OS, ausencia de binarios propietarios y `bootc container lint` | `success` |
+| **Test (`test.yml`, run `52190889535`, `c82dcd6`) — Unitarias y ShellCheck** | `shellcheck -x` OK y 62 pruebas unitarias en `ubuntu-latest` y VM **Fedora 45** (`first-boot`, `gpu-run`, `panel network`, `JAJOGUA`, `JAJOGUA curadas`, `Otelax Panel`, `Pantalla/Audio/Bluetooth` y configuración de ISO Live) | `success` |
+| **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `greetd.service` activo con usuario `greetd`, `otelax-firstboot --dry-run`, versión `0.57.2`, sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | `success` |
+| **Promote to Stable (`promote.yml`, run `52194640292`, `a6d5f6a`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | `success` |
+| **Build Netinstall ISO (`iso.yml`, run `52181198351`, `4d0138a`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | `success` |
+| **Build Live ISO (`iso-live.yml`, run `52192619051`, `a6d5f6a`)** | Construcción con `ublue-os/titanoboa`, verificación de layout (`/LiveOS/squashfs.img`, `/images/pxeboot/{vmlinuz,initrd.img}`, `/EFI/BOOT/BOOTX64.EFI`), smoke boot UEFI en QEMU y publicación del artifact `otelax-os-live-iso` (7 días) | `success` |
 
 > **Limitaciones y elementos NO verificados en hardware físico real:**
 > La validación realizada hasta la fecha es 100 % automatizada (pruebas unitarias + VM Fedora 45 + QEMU headless). Queda pendiente la prueba en **hardware físico real** antes de publicar la primera GitHub Release de la ISO netinstall:
@@ -146,7 +160,7 @@ Estado verificado en `origin/main` (`12694c5`):
 
 ---
 
-## 🛠️ Uso técnico
+## Uso técnico
 
 ### Detección de GPU (`gpu-run` y `prime-run`)
 
@@ -201,7 +215,7 @@ Abre un issue en `https://github.com/FUDAPY/OtelaxOs/issues` incluyendo:
 
 ---
 
-## ⚖️ Licencia y avisos
+## Licencia y avisos
 
 - **Licencia de Otelax OS:** Ver [LICENSE](LICENSE).
 - **Aviso sobre Google Antigravity Hub:** Antigravity Hub es software propietario (`LicenseRef-Google-Antigravity`). **No se incluye ni se redistribuye ningún binario propietario en la imagen OCI de Otelax OS.** El instalador de primer arranque lo descarga directamente desde la fuente oficial de Google (`https://antigravity.google/download/linux`) en el equipo del usuario. Google no publica hash oficial ni firma criptográfica para el tarball; el instalador realiza chequeo de descarga completa (`Content-Length` y `tar -tzf`) y control de integridad de transporte (`x-goog-hash` CRC32C), no verificación de autenticidad criptográfica.
