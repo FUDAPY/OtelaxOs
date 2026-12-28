@@ -89,6 +89,24 @@ class TestOtelaxDesktop(unittest.TestCase):
         ):
             self.assertIn(expected, content)
 
+    def test_phase12b_dock_exclusive_zone_waybar_bt_and_dark_theme(self) -> None:
+        dock_ui = (DESKTOP_LIB / "dock_ui.py").read_text(encoding="utf-8")
+        self.assertIn("LayerShell.auto_exclusive_zone_enable(win)", dock_ui)
+        self.assertIn("gtk-application-prefer-dark-theme", dock_ui)
+
+        waybar_cfg = json.loads((SKEL_CONFIG / "waybar" / "config.jsonc").read_text(encoding="utf-8"))
+        self.assertEqual(waybar_cfg["bluetooth"].get("format-no-controller"), "")
+
+        panel_py = (REPO_ROOT / "system_files" / "usr" / "lib" / "otelax-panel" / "ui_appearance.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Adw.ColorScheme.PREFER_DARK", panel_py)
+
+        jajogua_py = (REPO_ROOT / "system_files" / "usr" / "lib" / "jajogua" / "app.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Adw.ColorScheme.PREFER_DARK", jajogua_py)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

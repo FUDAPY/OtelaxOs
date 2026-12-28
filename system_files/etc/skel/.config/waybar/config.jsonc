@@ -37,6 +37,7 @@
     "format": "\uf293 {status}",
     "format-connected": "\uf293 {num_connections}",
     "format-disabled": "\uf293 OFF",
+    "format-no-controller": "",
     "tooltip-format": "{controller_alias}\t{controller_address}",
     "tooltip-format-connected": "{controller_alias}\n{device_enumerate}",
     "tooltip-format-enumerate-connected": "{device_alias}",

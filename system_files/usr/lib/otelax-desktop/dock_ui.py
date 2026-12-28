@@ -61,6 +61,10 @@ def _launch(command: tuple[str, ...]) -> None:
 
 
 def _on_activate(app: Gtk.Application) -> None:
+    gtk_settings = Gtk.Settings.get_default()
+    if gtk_settings is not None:
+        gtk_settings.set_property("gtk-application-prefer-dark-theme", True)
+
     provider = Gtk.CssProvider()
     provider.load_from_data(DOCK_CSS)
     display = Gdk.Display.get_default()
@@ -79,6 +83,7 @@ def _on_activate(app: Gtk.Application) -> None:
     LayerShell.set_layer(win, LayerShell.Layer.TOP)
     LayerShell.set_anchor(win, LayerShell.Edge.BOTTOM, True)
     LayerShell.set_margin(win, LayerShell.Edge.BOTTOM, 10)
+    LayerShell.auto_exclusive_zone_enable(win)
     LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.NONE)
 
     container = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)

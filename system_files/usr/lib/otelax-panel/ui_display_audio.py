@@ -63,7 +63,20 @@ class DisplayAudioPage(Adw.PreferencesPage):
         rows.append(row)
         return False
 
+    def _show_loading(self) -> None:
+        for group, rows, label in (
+            (self._audio_group, self._audio_rows, "Consultando PipeWire / WirePlumber…"),
+            (self._display_group, self._display_rows, "Consultando monitores de Hyprland…"),
+            (self._bt_group, self._bt_rows, "Consultando Bluetooth…"),
+        ):
+            self._clear_group(group, rows)
+            row = Adw.ActionRow(title="Cargando…", subtitle=label, use_markup=False)
+            group.add(row)
+            rows.append(row)
+
     def refresh(self) -> None:
+        self._show_loading()
+
         def worker() -> None:
             audio_status: Optional[display_audio.AudioStatus] = None
             audio_error = ""

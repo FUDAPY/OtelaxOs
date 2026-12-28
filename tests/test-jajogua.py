@@ -216,6 +216,48 @@ class TestJajoguaBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             backend.fetch_flathub_details("../etc/passwd")
 
+    def test_fetch_flathub_collection_parses_hits_and_validates(self):
+        payload = {
+            "hits": [
+                {
+                    "app_id": "org.example.RecentApp",
+                    "name": "Recent App",
+                    "summary": "Actualizada hoy",
+                    "description": "<p>Novedades</p>",
+                    "developer_name": "Example Dev",
+                    "icon": "https://dl.flathub.org/media/recent.png",
+                    "main_categories": "development",
+                },
+                {
+                    "app_id": "bad id; rm -rf /",
+                    "name": "Invalid",
+                },
+            ]
+        }
+
+        def ok_fetcher(url: str) -> str:
+            self.assertEqual(
+                url,
+                "https://flathub.org/api/v2/collection/recently-updated?page=1&per_page=10",
+            )
+            return json.dumps(payload)
+
+        items = backend.fetch_flathub_collection("recently-updated", page=1, per_page=10, http_get=ok_fetcher)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].app_id, "org.example.RecentApp")
+        self.assertEqual(items[0].name, "Recent App")
+        self.assertEqual(items[0].categories, ("development",))
+        self.assertTrue(items[0].icon_url.startswith("https://"))
+
+        with self.assertRaises(ValueError):
+            backend.fetch_flathub_collection("unknown-collection")
+
+        def offline_fetcher(_url: str) -> str:
+            raise OSError("Network unreachable")
+
+        with self.assertRaises(backend.FlathubApiError):
+            backend.fetch_flathub_collection("recently-updated", http_get=offline_fetcher)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

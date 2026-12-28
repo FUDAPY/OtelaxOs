@@ -25,25 +25,25 @@ window.otelax-clock-window {
 }
 .otelax-clock-weekday {
     font-family: "JetBrains Mono", sans-serif;
-    font-size: 38px;
+    font-size: 26px;
     font-weight: 700;
-    letter-spacing: 10px;
+    letter-spacing: 7px;
     color: rgba(230, 236, 245, 0.94);
     text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
 }
 .otelax-clock-date {
     font-family: "JetBrains Mono", sans-serif;
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 500;
-    letter-spacing: 4px;
+    letter-spacing: 3px;
     color: rgba(210, 220, 235, 0.88);
     text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
 .otelax-clock-time {
     font-family: "JetBrains Mono", sans-serif;
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 600;
-    letter-spacing: 3px;
+    letter-spacing: 2px;
     color: rgba(230, 236, 245, 0.90);
     text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
@@ -69,7 +69,7 @@ def _on_activate(app: Gtk.Application) -> None:
     LayerShell.set_namespace(win, "otelax-clock")
     LayerShell.set_layer(win, LayerShell.Layer.BOTTOM)
     LayerShell.set_anchor(win, LayerShell.Edge.TOP, True)
-    LayerShell.set_margin(win, LayerShell.Edge.TOP, 56)
+    LayerShell.set_margin(win, LayerShell.Edge.TOP, 14)
     LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.NONE)
 
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)

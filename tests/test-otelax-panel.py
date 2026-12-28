@@ -16,6 +16,7 @@ PANEL_LIB = REPO_ROOT / "system_files" / "usr" / "lib" / "otelax-panel"
 
 sys.path.insert(0, str(PANEL_LIB))
 
+import appearance  # noqa: E402
 import gpu_parse  # noqa: E402
 import sections  # noqa: E402
 import updates  # noqa: E402
@@ -179,18 +180,72 @@ class TestOtelaxPanelGpuParse(unittest.TestCase):
 class TestOtelaxPanelSections(unittest.TestCase):
     def test_all_sections_are_enabled(self) -> None:
         by_title = {s.title: s for s in sections.PANEL_SECTIONS}
+        self.assertIn("Ajustes rápidos", by_title)
         self.assertIn("Red y Wi-Fi", by_title)
         self.assertIn("GPU", by_title)
         self.assertIn("Actualizaciones y sistema", by_title)
         self.assertIn("Pantalla y audio", by_title)
 
-        self.assertTrue(by_title["Red y Wi-Fi"].enabled)
-        self.assertTrue(by_title["GPU"].enabled)
-        self.assertTrue(by_title["Actualizaciones y sistema"].enabled)
+        for title in ("Ajustes rápidos", "Red y Wi-Fi", "GPU", "Actualizaciones y sistema", "Pantalla y audio"):
+            self.assertTrue(by_title[title].enabled)
+            self.assertTrue(by_title[title].category)
 
         disp = by_title["Pantalla y audio"]
-        self.assertTrue(disp.enabled)
         self.assertEqual(disp.badge, "")
+
+
+class TestOtelaxPanelAppearance(unittest.TestCase):
+    def test_load_and_save_appearance_with_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "appearance.json"
+            default_settings = appearance.load_appearance(cfg)
+            self.assertEqual(default_settings.theme_mode, "dark")
+            self.assertTrue(default_settings.animations_enabled)
+
+            custom = appearance.AppearanceSettings(
+                theme_mode="light",
+                animations_enabled=False,
+                wallpaper_path="/tmp/bg.png",
+            )
+            appearance.save_appearance(custom, cfg)
+            loaded = appearance.load_appearance(cfg)
+            self.assertEqual(loaded, custom)
+
+            cfg.write_text("{invalid json", encoding="utf-8")
+            self.assertEqual(appearance.load_appearance(cfg).theme_mode, "dark")
+
+    def test_appearance_command_builders_and_validation(self) -> None:
+        self.assertEqual(
+            appearance.build_hyprland_animations_command(True),
+            ["hyprctl", "keyword", "animations:enabled", "1"],
+        )
+        self.assertEqual(
+            appearance.build_hyprland_animations_command(False),
+            ["hyprctl", "keyword", "animations:enabled", "0"],
+        )
+        self.assertEqual(
+            appearance.build_gsettings_color_scheme_command("dark"),
+            ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"],
+        )
+        self.assertEqual(
+            appearance.build_gsettings_color_scheme_command("light"),
+            ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-light"],
+        )
+        with self.assertRaises(ValueError):
+            appearance.build_gsettings_color_scheme_command("neon")
+
+    def test_update_pcmanfm_wallpaper_replaces_existing_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "settings.conf"
+            conf.write_text(
+                "[Behavior]\nSingleClick=false\n\n[Desktop]\nWallpaper=/old.png\nBgColor=#1e293c\n",
+                encoding="utf-8",
+            )
+            appearance.update_pcmanfm_wallpaper(conf, "/usr/share/backgrounds/new.png")
+            content = conf.read_text(encoding="utf-8")
+            self.assertIn("Wallpaper=/usr/share/backgrounds/new.png", content)
+            self.assertNotIn("/old.png", content)
+            self.assertIn("BgColor=#1e293c", content)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""JAJOGUA - Otelax OS Store MVP (GTK4 + libadwaita)."""
+"""JAJOGUA - Otelax OS Store (GTK4 + libadwaita)."""
 
 from __future__ import annotations
 
@@ -19,12 +19,16 @@ MAX_VISIBLE_ROWS = 100
 
 class JajoguaWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application) -> None:
-        super().__init__(application=app, title="JAJOGUA", default_width=900, default_height=640)
+        super().__init__(application=app, title="JAJOGUA", default_width=940, default_height=660)
 
         self._catalog: List[backend.AppEntry] = []
+        self._recent: List[backend.AppEntry] = []
+        self._recent_error = ""
+        self._recent_loading = True
         self._curated: List[curated.CuratedCategory] = []
         self._installed: Dict[str, backend.InstallScope] = {}
         self._rows: List[Gtk.Widget] = []
+        self._recent_rows: List[Gtk.Widget] = []
         self._curated_groups: List[Gtk.Widget] = []
 
         root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -52,7 +56,22 @@ class JajoguaWindow(Adw.ApplicationWindow):
         curated_page = self._stack.add_titled(curated_scrolled, "curated", "Curadas")
         curated_page.set_icon_name("starred-symbolic")
 
-        # Tab 2: Explorar (catálogo completo de Flathub con búsqueda offline)
+        # Tab 2: Recientes (Flathub API v2 recently-updated)
+        recent_scrolled = Gtk.ScrolledWindow(vexpand=True)
+        recent_clamp = Adw.Clamp(maximum_size=760, margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
+        self._recent_group = Adw.PreferencesGroup(
+            title="Actualizadas recientemente en Flathub",
+            description="Obtenido en segundo plano desde la API v2 de Flathub.",
+        )
+        recent_refresh_btn = Gtk.Button(label="Actualizar")
+        recent_refresh_btn.connect("clicked", lambda _b: self._load_recent())
+        self._recent_group.set_header_suffix(recent_refresh_btn)
+        recent_clamp.set_child(self._recent_group)
+        recent_scrolled.set_child(recent_clamp)
+        recent_page = self._stack.add_titled(recent_scrolled, "recent", "Recientes")
+        recent_page.set_icon_name("view-refresh-symbolic")
+
+        # Tab 3: Explorar (catálogo completo de Flathub con búsqueda offline)
         explore_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         search_clamp = Adw.Clamp(maximum_size=760, margin_top=12, margin_start=12, margin_end=12)
         self._search_entry = Gtk.SearchEntry(placeholder_text="Buscar aplicaciones en Flathub…")
@@ -73,7 +92,9 @@ class JajoguaWindow(Adw.ApplicationWindow):
         root_box.append(self._stack)
 
         self.set_content(root_box)
+        self._render_recent()
         self._load_initial()
+        self._load_recent()
 
     def _set_banner(self, message: str) -> bool:
         self._banner.set_title(message)
@@ -100,6 +121,29 @@ class JajoguaWindow(Adw.ApplicationWindow):
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _load_recent(self) -> None:
+        self._recent_loading = True
+        self._recent_error = ""
+        self._render_recent()
+
+        def worker() -> None:
+            items: List[backend.AppEntry] = []
+            err = ""
+            try:
+                items = backend.fetch_flathub_collection("recently-updated", page=1, per_page=20)
+            except backend.FlathubApiError as exc:
+                err = str(exc)
+            GLib.idle_add(self._on_recent_loaded, items, err)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_recent_loaded(self, items: List[backend.AppEntry], error: str) -> bool:
+        self._recent_loading = False
+        self._recent = items
+        self._recent_error = error
+        self._render_recent()
+        return False
+
     def _sync_catalog(self) -> None:
         self._set_banner("Sincronizando catálogo AppStream de Flathub…")
 
@@ -118,6 +162,7 @@ class JajoguaWindow(Adw.ApplicationWindow):
             GLib.idle_add(self._on_loaded, catalog, installed, error, self._curated)
 
         threading.Thread(target=worker, daemon=True).start()
+        self._load_recent()
 
     def _on_loaded(
         self,
@@ -132,6 +177,7 @@ class JajoguaWindow(Adw.ApplicationWindow):
             self._curated = curated_categories
         self._set_banner(error)
         self._render_curated()
+        self._render_recent()
         self._render_list(self._search_entry.get_text())
         return False
 
@@ -169,6 +215,7 @@ class JajoguaWindow(Adw.ApplicationWindow):
                 Adw.ActionRow(
                     title="Catálogo curado no disponible",
                     subtitle="No se encontraron categorías curadas en /usr/share/jajogua/curated.json.",
+                    use_markup=False,
                 )
             )
             self._curated_box.append(empty_group)
@@ -186,13 +233,56 @@ class JajoguaWindow(Adw.ApplicationWindow):
                 )
                 verified_label = curated.verification_label(item.verified)
                 subtitle = f"{item.summary} ({item.license} · {verified_label})"
-                row = Adw.ActionRow(title=item.name, subtitle=subtitle)
+                row = Adw.ActionRow(title=item.name, subtitle=subtitle, use_markup=False)
                 row.set_activatable(True)
                 row.connect("activated", lambda _r, a=app_entry: self._open_details(a))
                 self._attach_scope_controls(row, app_entry)
                 group.add(row)
             self._curated_box.append(group)
             self._curated_groups.append(group)
+
+    def _render_recent(self) -> None:
+        for row in self._recent_rows:
+            self._recent_group.remove(row)
+        self._recent_rows.clear()
+
+        if self._recent_loading:
+            loading_row = Adw.ActionRow(
+                title="Cargando novedades de Flathub…",
+                subtitle="Consultando aplicaciones actualizadas recientemente.",
+                use_markup=False,
+            )
+            self._recent_group.add(loading_row)
+            self._recent_rows.append(loading_row)
+            return
+
+        if self._recent_error:
+            err_row = Adw.ActionRow(
+                title="Sin conexión con Flathub",
+                subtitle=self._recent_error,
+                use_markup=False,
+            )
+            self._recent_group.add(err_row)
+            self._recent_rows.append(err_row)
+            return
+
+        if not self._recent:
+            empty_row = Adw.ActionRow(
+                title="Sin novedades disponibles",
+                subtitle="Pulsa 'Actualizar' para volver a consultar Flathub.",
+                use_markup=False,
+            )
+            self._recent_group.add(empty_row)
+            self._recent_rows.append(empty_row)
+            return
+
+        for app in self._recent:
+            row = Adw.ActionRow(title=app.name, subtitle=app.summary or app.app_id, use_markup=False)
+            row.set_activatable(True)
+            row.connect("activated", lambda _r, a=app: self._open_details(a))
+            self._attach_scope_controls(row, app)
+            self._recent_group.add(row)
+            self._recent_rows.append(row)
 
     def _render_list(self, query: str) -> None:
         for row in self._rows:
@@ -201,13 +291,17 @@ class JajoguaWindow(Adw.ApplicationWindow):
 
         matches = backend.search_apps(self._catalog, query)[:MAX_VISIBLE_ROWS]
         if not matches:
-            empty_row = Adw.ActionRow(title="Sin resultados", subtitle="Prueba con otro término o sincroniza el catálogo.")
+            empty_row = Adw.ActionRow(
+                title="Sin resultados",
+                subtitle="Prueba con otro término o sincroniza el catálogo.",
+                use_markup=False,
+            )
             self._list_group.add(empty_row)
             self._rows.append(empty_row)
             return
 
         for app in matches:
-            row = Adw.ActionRow(title=app.name, subtitle=app.summary or app.app_id)
+            row = Adw.ActionRow(title=app.name, subtitle=app.summary or app.app_id, use_markup=False)
             row.set_activatable(True)
             row.connect("activated", lambda _r, a=app: self._open_details(a))
             self._attach_scope_controls(row, app)
@@ -267,6 +361,10 @@ class JajoguaWindow(Adw.ApplicationWindow):
 class JajoguaApp(Adw.Application):
     def __init__(self) -> None:
         super().__init__(application_id="online.grupooh.Otelax.Jajogua")
+
+    def do_startup(self) -> None:
+        Adw.Application.do_startup(self)
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.PREFER_DARK)
 
     def do_activate(self) -> None:
         win = self.props.active_window

@@ -26,6 +26,8 @@ FLATPAK_BIN = "flatpak"
 FLATHUB_REMOTE = "flathub"
 FLATHUB_REPO_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 FLATHUB_API_BASE = "https://flathub.org/api/v2/appstream"
+FLATHUB_COLLECTION_BASE = "https://flathub.org/api/v2/collection"
+VALID_FLATHUB_COLLECTIONS = ("recently-updated", "popular", "trending")
 HTTP_TIMEOUT_SECONDS = 15
 
 APP_ID_RE = re.compile(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$")
@@ -306,3 +308,58 @@ def fetch_flathub_details(app_id: str, http_get: Optional[HttpGet] = None) -> Ap
         icon_url=icon_url,
         screenshots=tuple(screenshots),
     )
+
+
+def fetch_flathub_collection(
+    collection: str = "recently-updated",
+    page: int = 1,
+    per_page: int = 20,
+    http_get: Optional[HttpGet] = None,
+) -> List[AppEntry]:
+    """Fetch a Flathub API v2 collection (`recently-updated`, `popular`, `trending`)."""
+    if collection not in VALID_FLATHUB_COLLECTIONS:
+        raise ValueError(f"Colección de Flathub inválida: '{collection}'")
+    safe_page = max(1, int(page))
+    safe_per_page = max(1, min(50, int(per_page)))
+    url = f"{FLATHUB_COLLECTION_BASE}/{collection}?page={safe_page}&per_page={safe_per_page}"
+    fetcher = http_get or _default_http_get
+    try:
+        raw = fetcher(url)
+        data = json.loads(raw)
+    except FlathubApiError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise FlathubApiError(f"Error al consultar la colección '{collection}' en Flathub: {exc}") from exc
+
+    if not isinstance(data, dict):
+        raise FlathubApiError(f"Respuesta inválida de Flathub para la colección '{collection}'.")
+
+    hits = data.get("hits")
+    if not isinstance(hits, list):
+        raise FlathubApiError(f"La colección '{collection}' no contiene la lista 'hits'.")
+
+    entries: List[AppEntry] = []
+    seen: set[str] = set()
+    for hit in hits:
+        if not isinstance(hit, dict):
+            continue
+        app_id = str(hit.get("app_id") or "").strip()
+        if not app_id or app_id in seen or not APP_ID_RE.match(app_id):
+            continue
+        raw_icon = str(hit.get("icon") or "")
+        icon_url = raw_icon if raw_icon.startswith("https://") else ""
+        main_cat = str(hit.get("main_categories") or "").strip()
+        categories = (main_cat,) if main_cat else ()
+        seen.add(app_id)
+        entries.append(
+            AppEntry(
+                app_id=app_id,
+                name=str(hit.get("name") or app_id).strip(),
+                summary=str(hit.get("summary") or "").strip(),
+                categories=categories,
+                description=_strip_html(str(hit.get("description") or "")),
+                developer=str(hit.get("developer_name") or "").strip(),
+                icon_url=icon_url,
+            )
+        )
+    return entries
