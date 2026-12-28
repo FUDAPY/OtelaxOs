@@ -83,10 +83,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "==> Verifying /LiveOS/squashfs.img and EFI boot entries inside Live ISO"
-          xorriso -indev "${ISO_PATH}" -find /LiveOS /EFI /images/pxeboot -maxdepth 3 2>/dev/null | tee /tmp/live-iso-tree.txt
+          xorriso -indev "${ISO_PATH}" -find / -maxdepth 3 2>/dev/null | tee /tmp/live-iso-tree.txt
           grep -q '/LiveOS/squashfs.img' /tmp/live-iso-tree.txt
           grep -q '/images/pxeboot/vmlinuz' /tmp/live-iso-tree.txt
           grep -q '/images/pxeboot/initrd.img' /tmp/live-iso-tree.txt
+          grep -q '/EFI/BOOT/BOOTX64.EFI' /tmp/live-iso-tree.txt
 
           OVMF_CODE="/usr/share/OVMF/OVMF_CODE_4M.fd"
           OVMF_VARS="/usr/share/OVMF/OVMF_VARS_4M.fd"
