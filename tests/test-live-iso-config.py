@@ -50,6 +50,8 @@ class TestLiveIsoConfig(unittest.TestCase):
         self.assertIn("grubx64.efi", content)
         self.assertIn("gcdx64.efi", content)
         self.assertIn("BOOTX64.EFI", content)
+        self.assertIn("cp -f /boot/efi/EFI/fedora/gcdx64.efi /boot/efi/EFI/BOOT/grubx64.efi", content)
+        self.assertIn("cp -f /boot/efi/EFI/fedora/mmx64.efi /boot/efi/EFI/BOOT/mmx64.efi", content)
         self.assertIn("Z /home/liveuser - liveuser liveuser -", content)
         self.assertNotIn("/usr/lib/efi/shim -maxdepth 3", content)
         self.assertIn("/usr/lib/bootc-image-builder/iso.yaml", content)
@@ -60,6 +62,8 @@ class TestLiveIsoConfig(unittest.TestCase):
         raw = WORKFLOW_LIVE.read_text(encoding="utf-8")
         self.assertIn(PINNED_TITANOBOA_REF, raw)
         self.assertIn("sudo podman build", raw)
+        self.assertIn("/EFI/BOOT/grubx64.efi", raw)
+        self.assertIn("/EFI/BOOT/mmx64.efi", raw)
         self.assertIn("workflow_dispatch", wf.get("on") or wf.get(True))
         steps = wf["jobs"]["build-live-iso"]["steps"]
         step_names = [s.get("name", "") for s in steps]

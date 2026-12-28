@@ -88,6 +88,9 @@ jobs:
           grep -q '/images/pxeboot/vmlinuz' /tmp/live-iso-tree.txt
           grep -q '/images/pxeboot/initrd.img' /tmp/live-iso-tree.txt
           grep -q '/EFI/BOOT/BOOTX64.EFI' /tmp/live-iso-tree.txt
+          grep -q '/EFI/BOOT/grubx64.efi' /tmp/live-iso-tree.txt
+          grep -q '/EFI/BOOT/mmx64.efi' /tmp/live-iso-tree.txt
+          grep -q '/EFI/BOOT/grub.cfg' /tmp/live-iso-tree.txt
 
           OVMF_CODE="/usr/share/OVMF/OVMF_CODE_4M.fd"
           OVMF_VARS="/usr/share/OVMF/OVMF_VARS_4M.fd"

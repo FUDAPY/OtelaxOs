@@ -28,7 +28,9 @@ RUN set -euo pipefail && \
     done && \
     if [[ ! -f /boot/efi/EFI/BOOT/BOOTX64.EFI ]]; then \
         cp -f /boot/efi/EFI/fedora/shimx64.efi /boot/efi/EFI/BOOT/BOOTX64.EFI; \
-    fi
+    fi && \
+    cp -f /boot/efi/EFI/fedora/gcdx64.efi /boot/efi/EFI/BOOT/grubx64.efi && \
+    cp -f /boot/efi/EFI/fedora/mmx64.efi /boot/efi/EFI/BOOT/mmx64.efi
 
 # Rebuild initramfs with dmsquash-live support for the single kernel installed in the image
 RUN set -euo pipefail && \
