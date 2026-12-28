@@ -26,8 +26,8 @@
 | **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
 | **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), barra superior flotante (`waybar` con Wi-Fi, Bluetooth, volumen, CPU/RAM, batería, `tray` y acceso rápido a `otelax-panel`), dock inferior flotante (`otelax-dock`, GTK4 + `gtk4-layer-shell`), reloj grande en español (`otelax-desktop-clock`, GTK4 + `gtk4-layer-shell`), iconos/carpetas en escritorio (`pcmanfm-qt --desktop` + `layer-shell-qt`, tema `Papirus-Dark`, `xdg-user-dirs`), `fuzzel`, `mako`, `foot`, `grim`, `slurp`, `hyprpaper` (respaldo), `hyprlock`, `hypridle` |
 | **Identidad visual** | Plymouth con logotipo propio (`/usr/share/pixmaps/otelax-watermark.png` y `/usr/share/pixmaps/otelax-logo.png`), saludo `Otelax OS` en `tuigreet`, `/usr/lib/os-release` (`Otelax OS 45`, `ID_LIKE="fedora"`) y fondo `/usr/share/backgrounds/otelax/wallpaper.png` configurado en `hyprpaper` |
-| **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita sobre Flathub (`--user`), con pestañas «Curadas» (Programación y Gaming en `curated.json`) y «Explorar» |
-| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`) con Red y Wi-Fi (`nmcli`), GPU (`gpu-run`), Actualizaciones y sistema (`bootc` + `pkexec` + estado de Antigravity Hub) y Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`) |
+| **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita (modo oscuro por defecto) sobre Flathub (`--user`), con tres pestañas: «Curadas» (Programación y Gaming en `curated.json`), «Recientes» (actualizadas recientemente vía API v2 de Flathub) y «Explorar» |
+| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`, modo oscuro por defecto, buscador y categorías agrupadas) con Ajustes rápidos (tema, animaciones y fondo), Red y Wi-Fi (`nmcli`), Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`), GPU (`gpu-run`) y Actualizaciones y sistema (`bootc` + `pkexec` + estado de Antigravity Hub) |
 | **GPU (Intel, AMD y NVIDIA)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Mesa Intel y AMD (`amdgpu`, `amd-gpu-firmware`, `x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrappers `/usr/bin/gpu-run` y `/usr/bin/prime-run` |
 | **Editor del sistema** | **VSCodium (`codium`)** desde el repositorio RPM oficial (sin VS Code propietario de Microsoft) |
 | **Programación** | `podman` (`podman.socket` activo), `podman-compose`, `buildah`, `skopeo`, `git`, `python3`, `nodejs`, `npm`, `rust`, `cargo`, `golang`, `gcc`, `gcc-c++`, `clang`, `make`, `cmake` |
@@ -102,22 +102,24 @@ Otelax OS dispone de una **ISO Live UEFI** (`x86_64`) construida a partir de `gh
 
 ## Tienda JAJOGUA
 
-**JAJOGUA** (`/usr/bin/jajogua`, lanzador en el menú vía `/usr/share/applications/jajogua.desktop`) es la tienda de aplicaciones propia de Otelax OS en **GTK4 + libadwaita**:
+**JAJOGUA** (`/usr/bin/jajogua`, lanzador en el menú vía `/usr/share/applications/jajogua.desktop`) es la tienda de aplicaciones propia de Otelax OS en **GTK4 + libadwaita** (modo oscuro por defecto):
 
 - **Fuente:** **Flathub** en modo usuario (`flatpak --user`, sin requerir permisos de `root`). Las aplicaciones Flatpak instaladas a nivel `--system` se muestran en solo lectura con la etiqueta `"Sistema"` y no se desinstalan desde JAJOGUA.
 - **Pestaña «Curadas»:** categorías **Programación** y **Gaming** definidas en `curated.json`, con insignia explícita de verificación en Flathub (`Verificada en Flathub` / `Sin verificación de Flathub`).
+- **Pestaña «Recientes»:** consulta en segundo plano las aplicaciones actualizadas recientemente en Flathub vía API v2 (`/api/v2/collection/recently-updated`) con fallback limpio sin conexión.
 - **Pestaña «Explorar»:** catálogo híbrido con índice AppStream local para búsqueda offline (sincronizable con el botón **Sincronizar** o `flatpak update --user --appstream`) y consulta bajo demanda por HTTPS a la API v2 de Flathub para detalles extendidos.
 
 ---
 
 ## Otelax Panel
 
-**Otelax Panel** (`/usr/bin/otelax-panel`, lanzador en el menú vía `/usr/share/applications/otelax-panel.desktop`) es el panel de control unificado de Otelax OS en **GTK4 + libadwaita** (`Adw.NavigationSplitView`), con cuatro secciones en barra lateral:
+**Otelax Panel** (`/usr/bin/otelax-panel`, lanzador en el menú vía `/usr/share/applications/otelax-panel.desktop`) es el panel de control unificado de Otelax OS en **GTK4 + libadwaita** (`Adw.NavigationSplitView`), en **modo oscuro por defecto**, con buscador y cinco secciones agrupadas por categoría en barra lateral:
 
+- **Ajustes rápidos:** selector de tema **Oscuro / Claro / Automático**, interruptor de **animaciones de Hyprland**, selector de **fondo de escritorio** y accesos rápidos al resto de módulos.
 - **Red y Wi-Fi:** estado de dispositivos Ethernet/Wi-Fi, listado de redes visibles, conexión con contraseña y desconexión vía `nmcli`.
+- **Pantalla, audio y Bluetooth:** control de audio con `wpctl` (PipeWire/WirePlumber: volumen, mute y salida predeterminada), consulta/configuración de monitores con `hyprctl monitors -j` y gestión básica de Bluetooth con `bluetoothctl`.
 - **GPU:** detección de Intel, AMD, NVIDIA o configuraciones híbridas y estrategia activa reportada por `/usr/bin/gpu-run` sin permisos de `root`.
 - **Actualizaciones y sistema:** imagen activa mediante `bootc status --json`, cambio entre `:stable` y `:testing` o `bootc rollback` siempre con confirmación previa vía `pkexec`, y estado/versión local de Antigravity Hub sin `root`.
-- **Pantalla, audio y Bluetooth:** control de audio con `wpctl` (PipeWire/WirePlumber: volumen, mute y salida predeterminada), consulta/configuración de monitores con `hyprctl monitors -j` y gestión básica de Bluetooth con `bluetoothctl`.
 
 ---
 
