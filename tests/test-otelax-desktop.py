@@ -195,6 +195,31 @@ class TestOtelaxDesktop(unittest.TestCase):
         iso_live = (REPO_ROOT / ".github" / "workflows" / "iso-live.yml").read_text(encoding="utf-8")
         self.assertIn("timeout -k 5s 15s qemu-system-x86_64", iso_live)
 
+    def test_phase13a_packages_firefox_latam_and_appearance_hook(self) -> None:
+        pkgs = (REPO_ROOT / "build_files" / "02-packages.sh").read_text(encoding="utf-8")
+        for pkg in (
+            "firefox",
+            "unar",
+            "7zip",
+            "file-roller",
+            "thunar-archive-plugin",
+            "thunar-volman",
+            "gvfs",
+            "loupe",
+        ):
+            self.assertIn(pkg, pkgs)
+
+        pinned = json.loads((SKEL_CONFIG / "otelax-dock" / "pinned.json").read_text(encoding="utf-8"))
+        ids = {item["id"] for item in pinned}
+        self.assertIn("browser", ids)
+
+        lua = (SKEL_CONFIG / "hypr" / "hyprland.lua").read_text(encoding="utf-8")
+        self.assertIn('kb_layout    = "latam"', lua)
+        self.assertIn("otelax-apply-appearance", lua)
+
+        containerfile = (REPO_ROOT / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("/usr/bin/otelax-apply-appearance", containerfile)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

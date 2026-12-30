@@ -1,4 +1,4 @@
-"""Otelax Panel - Pure appearance & quick-settings helpers (no GTK dependency)."""
+"""Otelax Panel - Pure appearance & Hyprland customization helpers (no GTK)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,23 @@ from typing import Callable, List, Optional, Sequence
 DEFAULT_WALLPAPER = "/usr/share/backgrounds/otelax/wallpaper.png"
 DEFAULT_APPEARANCE_PATH = Path.home() / ".config" / "otelax-panel" / "appearance.json"
 DEFAULT_PCMANFM_CONF = Path.home() / ".config" / "pcmanfm-qt" / "default" / "settings.conf"
+DEFAULT_HYPRLAND_CONFIG = Path.home() / ".config" / "hypr" / "hyprland.lua"
 
 VALID_THEME_MODES = ("dark", "light", "auto")
+VALID_KB_LAYOUTS = ("latam", "es", "us")
+VALID_ROUNDINGS = (0, 6, 12)
+GAPS_PRESETS: dict[str, tuple[int, int]] = {
+    "compact": (2, 4),
+    "normal": (4, 8),
+    "wide": (8, 16),
+}
+ACCENT_PRESETS: dict[str, str] = {
+    "otelax": "rgba(33ccffee) rgba(00ff99ee) 45deg",
+    "blue": "rgba(5384e4ee) rgba(33ccffee) 45deg",
+    "violet": "rgba(c792eaee) rgba(82aaffee) 45deg",
+    "amber": "rgba(ffcb6bee) rgba(ff5572ee) 45deg",
+}
+
 _GSETTINGS_SCHEME = {
     "dark": "prefer-dark",
     "light": "prefer-light",
@@ -27,6 +42,10 @@ class AppearanceSettings:
     theme_mode: str = "dark"
     animations_enabled: bool = True
     wallpaper_path: str = DEFAULT_WALLPAPER
+    kb_layout: str = "latam"
+    rounding: int = 6
+    gaps_preset: str = "normal"
+    accent_preset: str = "otelax"
 
 
 def load_appearance(path: Optional[Path | str] = None) -> AppearanceSettings:
@@ -50,28 +69,88 @@ def load_appearance(path: Optional[Path | str] = None) -> AppearanceSettings:
     if not isinstance(wallpaper_path, str) or not wallpaper_path.strip():
         wallpaper_path = DEFAULT_WALLPAPER
 
+    kb_layout = data.get("kb_layout", "latam")
+    if kb_layout not in VALID_KB_LAYOUTS:
+        kb_layout = "latam"
+
+    rounding = data.get("rounding", 6)
+    if isinstance(rounding, bool) or rounding not in VALID_ROUNDINGS:
+        rounding = 6
+
+    gaps_preset = data.get("gaps_preset", "normal")
+    if gaps_preset not in GAPS_PRESETS:
+        gaps_preset = "normal"
+
+    accent_preset = data.get("accent_preset", "otelax")
+    if accent_preset not in ACCENT_PRESETS:
+        accent_preset = "otelax"
+
     return AppearanceSettings(
         theme_mode=theme_mode,
         animations_enabled=animations_enabled,
         wallpaper_path=wallpaper_path.strip(),
+        kb_layout=kb_layout,
+        rounding=rounding,
+        gaps_preset=gaps_preset,
+        accent_preset=accent_preset,
     )
 
 
 def save_appearance(settings: AppearanceSettings, path: Optional[Path | str] = None) -> None:
     if settings.theme_mode not in VALID_THEME_MODES:
         raise ValueError(f"Modo de tema inválido: '{settings.theme_mode}'")
+    if settings.kb_layout not in VALID_KB_LAYOUTS:
+        raise ValueError(f"Distribución de teclado inválida: '{settings.kb_layout}'")
+    if settings.rounding not in VALID_ROUNDINGS:
+        raise ValueError(f"Valor de redondeo inválido: '{settings.rounding}'")
+    if settings.gaps_preset not in GAPS_PRESETS:
+        raise ValueError(f"Preset de espaciado inválido: '{settings.gaps_preset}'")
+    if settings.accent_preset not in ACCENT_PRESETS:
+        raise ValueError(f"Preset de color de acento inválido: '{settings.accent_preset}'")
     target = Path(path) if path is not None else DEFAULT_APPEARANCE_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "theme_mode": settings.theme_mode,
         "animations_enabled": bool(settings.animations_enabled),
         "wallpaper_path": settings.wallpaper_path,
+        "kb_layout": settings.kb_layout,
+        "rounding": settings.rounding,
+        "gaps_preset": settings.gaps_preset,
+        "accent_preset": settings.accent_preset,
     }
     target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 def build_hyprland_animations_command(enabled: bool) -> List[str]:
     return ["hyprctl", "keyword", "animations:enabled", "1" if enabled else "0"]
+
+
+def build_hyprland_kb_layout_command(layout: str) -> List[str]:
+    if layout not in VALID_KB_LAYOUTS:
+        raise ValueError(f"Distribución de teclado inválida: '{layout}'")
+    return ["hyprctl", "keyword", "input:kb_layout", layout]
+
+
+def build_hyprland_rounding_command(rounding: int) -> List[str]:
+    if isinstance(rounding, bool) or rounding not in VALID_ROUNDINGS:
+        raise ValueError(f"Valor de redondeo inválido: '{rounding}'")
+    return ["hyprctl", "keyword", "decoration:rounding", str(rounding)]
+
+
+def build_hyprland_gaps_commands(preset: str) -> List[List[str]]:
+    if preset not in GAPS_PRESETS:
+        raise ValueError(f"Preset de espaciado inválido: '{preset}'")
+    gaps_in, gaps_out = GAPS_PRESETS[preset]
+    return [
+        ["hyprctl", "keyword", "general:gaps_in", str(gaps_in)],
+        ["hyprctl", "keyword", "general:gaps_out", str(gaps_out)],
+    ]
+
+
+def build_hyprland_accent_command(preset: str) -> List[str]:
+    if preset not in ACCENT_PRESETS:
+        raise ValueError(f"Preset de color de acento inválido: '{preset}'")
+    return ["hyprctl", "keyword", "general:col.active_border", ACCENT_PRESETS[preset]]
 
 
 def build_gsettings_color_scheme_command(mode: str) -> List[str]:
@@ -135,28 +214,53 @@ def _default_runner(cmd: Sequence[str]) -> subprocess.CompletedProcess:
     )
 
 
-def apply_theme_system(mode: str, runner: Optional[Runner] = None) -> None:
-    cmd = build_gsettings_color_scheme_command(mode)
+def _safe_run(cmd: Sequence[str], runner: Optional[Runner] = None) -> None:
     exec_fn = runner or _default_runner
     try:
         exec_fn(cmd)
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
         pass
+
+
+def apply_theme_system(mode: str, runner: Optional[Runner] = None) -> None:
+    _safe_run(build_gsettings_color_scheme_command(mode), runner=runner)
 
 
 def apply_hyprland_animations(enabled: bool, runner: Optional[Runner] = None) -> None:
-    cmd = build_hyprland_animations_command(enabled)
-    exec_fn = runner or _default_runner
-    try:
-        exec_fn(cmd)
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        pass
+    _safe_run(build_hyprland_animations_command(enabled), runner=runner)
+
+
+def apply_hyprland_kb_layout(layout: str, runner: Optional[Runner] = None) -> None:
+    _safe_run(build_hyprland_kb_layout_command(layout), runner=runner)
+
+
+def apply_hyprland_rounding(rounding: int, runner: Optional[Runner] = None) -> None:
+    _safe_run(build_hyprland_rounding_command(rounding), runner=runner)
+
+
+def apply_hyprland_gaps(preset: str, runner: Optional[Runner] = None) -> None:
+    for cmd in build_hyprland_gaps_commands(preset):
+        _safe_run(cmd, runner=runner)
+
+
+def apply_hyprland_accent(preset: str, runner: Optional[Runner] = None) -> None:
+    _safe_run(build_hyprland_accent_command(preset), runner=runner)
 
 
 def apply_pcmanfm_wallpaper(wallpaper_path: str, runner: Optional[Runner] = None) -> None:
     update_pcmanfm_wallpaper(DEFAULT_PCMANFM_CONF, wallpaper_path)
-    exec_fn = runner or _default_runner
-    try:
-        exec_fn(["pcmanfm-qt", "-w", wallpaper_path])
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        pass
+    _safe_run(["pcmanfm-qt", "-w", wallpaper_path], runner=runner)
+
+
+def apply_all_saved_appearance(
+    path: Optional[Path | str] = None,
+    runner: Optional[Runner] = None,
+) -> AppearanceSettings:
+    settings = load_appearance(path)
+    apply_theme_system(settings.theme_mode, runner=runner)
+    apply_hyprland_animations(settings.animations_enabled, runner=runner)
+    apply_hyprland_kb_layout(settings.kb_layout, runner=runner)
+    apply_hyprland_rounding(settings.rounding, runner=runner)
+    apply_hyprland_gaps(settings.gaps_preset, runner=runner)
+    apply_hyprland_accent(settings.accent_preset, runner=runner)
+    return settings

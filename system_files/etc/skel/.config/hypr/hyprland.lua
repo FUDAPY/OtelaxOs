@@ -30,6 +30,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("sh -c 'command -v pcmanfm-qt >/dev/null 2>&1 && exec pcmanfm-qt --desktop || exec hyprpaper'")
     hl.exec_cmd("otelax-desktop-clock")
     hl.exec_cmd("otelax-dock")
+    hl.exec_cmd("otelax-apply-appearance")
     hl.exec_cmd("hypridle")
     hl.exec_cmd([[sh -c 'sleep 2 && command -v notify-send >/dev/null 2>&1 && notify-send "Otelax OS 45" "Escritorio Hyprland Wayland listo"']])
 end)
@@ -83,7 +84,7 @@ hl.config({
     },
 
     input = {
-        kb_layout    = "us",
+        kb_layout    = "latam",
         follow_mouse = 1,
         sensitivity  = 0,
         touchpad = {

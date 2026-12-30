@@ -101,7 +101,17 @@ echo "==> [02-packages] Installing Wayland-only Hyprland desktop stack"
     fontawesome-fonts-all \
     jetbrains-mono-fonts \
     papirus-icon-theme \
-    xdg-user-dirs
+    xdg-user-dirs \
+    firefox \
+    unar \
+    7zip \
+    file-roller \
+    thunar-archive-plugin \
+    thunar-volman \
+    gvfs \
+    gvfs-mtp \
+    gvfs-smb \
+    loupe
 
 echo "==> [02-packages] Verifying pinned Hyprland version (${HYPRLAND_VERSION})"
 INSTALLED_HYPRLAND_VERSION="$(rpm -q --qf '%{VERSION}\n' hyprland)"

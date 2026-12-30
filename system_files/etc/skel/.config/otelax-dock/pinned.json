@@ -12,6 +12,12 @@
     "command": ["thunar"]
   },
   {
+    "id": "browser",
+    "label": "Firefox",
+    "icon": "firefox",
+    "command": ["firefox"]
+  },
+  {
     "id": "terminal",
     "label": "Terminal",
     "icon": "utilities-terminal",

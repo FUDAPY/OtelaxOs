@@ -206,6 +206,10 @@ class TestOtelaxPanelAppearance(unittest.TestCase):
                 theme_mode="light",
                 animations_enabled=False,
                 wallpaper_path="/tmp/bg.png",
+                kb_layout="es",
+                rounding=12,
+                gaps_preset="wide",
+                accent_preset="violet",
             )
             appearance.save_appearance(custom, cfg)
             loaded = appearance.load_appearance(cfg)
@@ -224,6 +228,25 @@ class TestOtelaxPanelAppearance(unittest.TestCase):
             ["hyprctl", "keyword", "animations:enabled", "0"],
         )
         self.assertEqual(
+            appearance.build_hyprland_kb_layout_command("latam"),
+            ["hyprctl", "keyword", "input:kb_layout", "latam"],
+        )
+        self.assertEqual(
+            appearance.build_hyprland_rounding_command(12),
+            ["hyprctl", "keyword", "decoration:rounding", "12"],
+        )
+        self.assertEqual(
+            appearance.build_hyprland_gaps_commands("compact"),
+            [
+                ["hyprctl", "keyword", "general:gaps_in", "2"],
+                ["hyprctl", "keyword", "general:gaps_out", "4"],
+            ],
+        )
+        self.assertEqual(
+            appearance.build_hyprland_accent_command("otelax"),
+            ["hyprctl", "keyword", "general:col.active_border", "rgba(33ccffee) rgba(00ff99ee) 45deg"],
+        )
+        self.assertEqual(
             appearance.build_gsettings_color_scheme_command("dark"),
             ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"],
         )
@@ -233,6 +256,31 @@ class TestOtelaxPanelAppearance(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             appearance.build_gsettings_color_scheme_command("neon")
+        with self.assertRaises(ValueError):
+            appearance.build_hyprland_kb_layout_command("jp; rm -rf /")
+        with self.assertRaises(ValueError):
+            appearance.build_hyprland_rounding_command(99)
+        with self.assertRaises(ValueError):
+            appearance.build_hyprland_gaps_commands("huge")
+        with self.assertRaises(ValueError):
+            appearance.build_hyprland_accent_command("rainbow")
+
+    def test_apply_all_saved_appearance_runs_expected_commands(self) -> None:
+        recorded: List[List[str]] = []
+
+        def fake_runner(cmd: Sequence[str]) -> subprocess.CompletedProcess:
+            recorded.append(list(cmd))
+            return subprocess.CompletedProcess(list(cmd), 0, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "appearance.json"
+            appearance.save_appearance(appearance.AppearanceSettings(kb_layout="es", rounding=0), cfg)
+            appearance.apply_all_saved_appearance(cfg, runner=fake_runner)
+
+        self.assertIn(["hyprctl", "keyword", "input:kb_layout", "es"], recorded)
+        self.assertIn(["hyprctl", "keyword", "decoration:rounding", "0"], recorded)
+        self.assertIn(["hyprctl", "keyword", "general:gaps_in", "4"], recorded)
+        self.assertIn(["hyprctl", "keyword", "general:gaps_out", "8"], recorded)
 
     def test_update_pcmanfm_wallpaper_replaces_existing_entry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
