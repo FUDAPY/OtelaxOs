@@ -24,6 +24,11 @@ systemctl enable greetd.service
 systemctl enable podman.socket
 systemctl enable NetworkManager.service
 systemctl enable bluetooth.service
+for svc in cups.service avahi-daemon.service; do
+    if systemctl list-unit-files "${svc}" >/dev/null 2>&1; then
+        systemctl enable "${svc}"
+    fi
+done
 
 systemctl enable otelax-firstboot.service
 

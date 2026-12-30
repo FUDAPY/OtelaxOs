@@ -42,6 +42,12 @@
     "command": ["otelax-panel"]
   },
   {
+    "id": "voice",
+    "label": "Otelax Voz",
+    "icon": "audio-input-microphone-symbolic",
+    "command": ["otelax-voice"]
+  },
+  {
     "id": "steam",
     "label": "Steam",
     "icon": "steam",

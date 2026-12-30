@@ -225,6 +225,24 @@ class TestOtelaxDesktop(unittest.TestCase):
         containerfile = (REPO_ROOT / "Containerfile").read_text(encoding="utf-8")
         self.assertIn("/usr/bin/otelax-apply-appearance", containerfile)
 
+    def test_phase13b_hardware_printers_and_voice_integration(self) -> None:
+        pkgs = (REPO_ROOT / "build_files" / "02-packages.sh").read_text(encoding="utf-8")
+        for pkg in ("bolt", "gvfs-gphoto2", "gvfs-afc", "cups-browsed", "system-config-printer", "steam-devices"):
+            self.assertIn(pkg, pkgs)
+
+        services = (REPO_ROOT / "build_files" / "03-services.sh").read_text(encoding="utf-8")
+        self.assertIn("cups.service", services)
+        self.assertIn("avahi-daemon.service", services)
+
+        containerfile = (REPO_ROOT / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("/usr/bin/otelax-voice", containerfile)
+
+        pinned = json.loads((SKEL_CONFIG / "otelax-dock" / "pinned.json").read_text(encoding="utf-8"))
+        self.assertIn("voice", {item["id"] for item in pinned})
+
+        lua = (SKEL_CONFIG / "hypr" / "hyprland.lua").read_text(encoding="utf-8")
+        self.assertIn("otelax-voice", lua)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

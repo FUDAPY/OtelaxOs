@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import threading
 
 import gi
@@ -44,10 +45,25 @@ class AboutPage(Adw.PreferencesPage):
             title="Impresoras (CUPS)",
             description="Colas de impresión configuradas en este equipo.",
         )
+        add_printer_btn = Gtk.Button(label="Agregar impresora")
+        add_printer_btn.connect("clicked", self._on_add_printer)
+        self._printers_group.set_header_suffix(add_printer_btn)
         self._printer_rows: list[Gtk.Widget] = []
         self.add(self._printers_group)
 
         self.refresh()
+
+    def _on_add_printer(self, _btn: Gtk.Button) -> None:
+        try:
+            subprocess.Popen(
+                ["system-config-printer"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            pass
 
     def refresh(self) -> None:
         def worker() -> None:

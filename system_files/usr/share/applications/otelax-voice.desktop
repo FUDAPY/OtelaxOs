@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Otelax Voz
+Comment=Asistente de voz y comandos en español para Otelax OS
+Exec=/usr/bin/otelax-voice
+Icon=audio-input-microphone-symbolic
+Terminal=false
+Categories=Utility;Accessibility;

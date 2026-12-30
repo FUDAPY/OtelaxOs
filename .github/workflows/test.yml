@@ -72,6 +72,9 @@ jobs:
       - name: Run Otelax desktop unit tests
         run: python3 tests/test-otelax-desktop.py
 
+      - name: Run Otelax voice assistant unit tests
+        run: python3 tests/test-otelax-voice.py
+
   unit-tests-fedora:
     name: Unit Tests (Fedora 45 VM)
     if: >-
@@ -194,6 +197,7 @@ jobs:
           python3 tests/test-otelax-panel.py
           python3 tests/test-panel-display-audio.py
           python3 tests/test-otelax-desktop.py
+          python3 tests/test-otelax-voice.py
           REMOTE_EOF
 
   qemu-smoke-test:
