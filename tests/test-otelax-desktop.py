@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,13 @@ sys.path.insert(0, str(DESKTOP_LIB))
 
 from clock_format import SPANISH_MONTHS, SPANISH_WEEKDAYS, format_spanish_clock  # noqa: E402
 from dock_model import DEFAULT_PINNED_ITEMS, load_pinned_items  # noqa: E402
+from menu_model import (  # noqa: E402
+    build_power_command,
+    discover_applications,
+    get_recent_applications,
+    parse_desktop_file,
+    search_applications,
+)
 
 
 class TestOtelaxDesktop(unittest.TestCase):
@@ -106,6 +114,86 @@ class TestOtelaxDesktop(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("Adw.ColorScheme.PREFER_DARK", jajogua_py)
+
+    def test_menu_model_parses_filters_recent_and_power_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = Path(tmp)
+            visible_a = app_dir / "alpha.desktop"
+            visible_a.write_text(
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=Alpha Editor\n"
+                "Comment=Code editor\n"
+                "Icon=alpha-icon\n"
+                "Exec=/usr/bin/alpha %U --flag\n"
+                "Categories=Development;IDE;\n",
+                encoding="utf-8",
+            )
+            visible_b = app_dir / "beta.desktop"
+            visible_b.write_text(
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=Beta Player\n"
+                "Comment=Music player\n"
+                "Exec=beta-player %f\n"
+                "Categories=AudioVideo;\n",
+                encoding="utf-8",
+            )
+            hidden = app_dir / "hidden.desktop"
+            hidden.write_text(
+                "[Desktop Entry]\nType=Application\nName=Hidden\nExec=true\nNoDisplay=true\n",
+                encoding="utf-8",
+            )
+            os.utime(visible_a, (1000, 1000))
+            os.utime(visible_b, (2000, 2000))
+
+            parsed = parse_desktop_file(visible_a)
+            self.assertIsNotNone(parsed)
+            assert parsed is not None
+            self.assertEqual(parsed.exec_cmd, ("/usr/bin/alpha", "--flag"))
+            self.assertIsNone(parse_desktop_file(hidden))
+
+            apps = discover_applications(search_dirs=[app_dir])
+            self.assertEqual([a.app_id for a in apps], ["alpha", "beta"])
+
+            recent = get_recent_applications(apps, limit=1)
+            self.assertEqual([a.app_id for a in recent], ["beta"])
+
+            self.assertEqual([a.app_id for a in search_applications(apps, "editor")], ["alpha"])
+            self.assertEqual([a.app_id for a in search_applications(apps, "music")], ["beta"])
+
+        self.assertEqual(build_power_command("suspend"), ["systemctl", "suspend"])
+        self.assertEqual(build_power_command("reboot"), ["systemctl", "reboot"])
+        self.assertEqual(build_power_command("poweroff"), ["systemctl", "poweroff"])
+        with self.assertRaises(ValueError):
+            build_power_command("format-disk")
+
+    def test_phase12c_menu_window_buttons_foot_and_ci_timeout(self) -> None:
+        pinned = json.loads((SKEL_CONFIG / "otelax-dock" / "pinned.json").read_text(encoding="utf-8"))
+        apps_entry = next(item for item in pinned if item["id"] == "apps")
+        self.assertEqual(apps_entry["command"], ["otelax-menu"])
+
+        lua = (SKEL_CONFIG / "hypr" / "hyprland.lua").read_text(encoding="utf-8")
+        self.assertIn('local menu        = "otelax-menu"', lua)
+        self.assertNotIn("QT_WAYLAND_DISABLE_WINDOWDECORATION", lua)
+        self.assertIn("special:minimized", lua)
+
+        foot_ini = (SKEL_CONFIG / "foot" / "foot.ini").read_text(encoding="utf-8")
+        self.assertIn("background=11141c", foot_ini)
+        self.assertIn("[csd]", foot_ini)
+
+        for gtk_dir in ("gtk-3.0", "gtk-4.0"):
+            ini = (SKEL_CONFIG / gtk_dir / "settings.ini").read_text(encoding="utf-8")
+            self.assertIn("gtk-decoration-layout=icon:minimize,maximize,close", ini)
+
+        waybar_cfg = json.loads((SKEL_CONFIG / "waybar" / "config.jsonc").read_text(encoding="utf-8"))
+        self.assertIn("wlr/taskbar", waybar_cfg["modules-left"])
+
+        containerfile = (REPO_ROOT / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("/usr/bin/otelax-menu", containerfile)
+
+        iso_live = (REPO_ROOT / ".github" / "workflows" / "iso-live.yml").read_text(encoding="utf-8")
+        self.assertIn("timeout -k 5s 15s qemu-system-x86_64", iso_live)
 
 
 if __name__ == "__main__":

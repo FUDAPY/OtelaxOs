@@ -3,7 +3,7 @@
     "id": "apps",
     "label": "Aplicaciones",
     "icon": "view-app-grid-symbolic",
-    "command": ["fuzzel"]
+    "command": ["otelax-menu"]
   },
   {
     "id": "files",

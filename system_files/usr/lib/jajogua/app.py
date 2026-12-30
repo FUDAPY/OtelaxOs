@@ -35,7 +35,7 @@ class JajoguaWindow(Adw.ApplicationWindow):
 
         self._stack = Adw.ViewStack(vexpand=True)
 
-        header = Adw.HeaderBar()
+        header = Adw.HeaderBar(decoration_layout="icon:minimize,maximize,close")
         switcher = Adw.ViewSwitcher(stack=self._stack, policy=Adw.ViewSwitcherPolicy.WIDE)
         header.set_title_widget(switcher)
 

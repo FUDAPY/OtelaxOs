@@ -38,6 +38,21 @@ window#waybar {
     color: #e6ecf5;
 }
 
+#taskbar button {
+    padding: 2px 6px;
+    margin: 4px 1px;
+    border-radius: 8px;
+    background: transparent;
+}
+
+#taskbar button.active {
+    background: rgba(51, 204, 255, 0.22);
+}
+
+#taskbar button:hover {
+    background: rgba(255, 255, 255, 0.10);
+}
+
 #clock,
 #network,
 #bluetooth,

@@ -100,7 +100,7 @@ class OtelaxPanelWindow(Adw.ApplicationWindow):
         sidebar_toolbar.set_content(sidebar_box)
 
         self._content_title = Adw.WindowTitle(title="Ajustes rápidos")
-        content_header = Adw.HeaderBar()
+        content_header = Adw.HeaderBar(decoration_layout="icon:minimize,maximize,close")
         content_header.set_title_widget(self._content_title)
 
         content_toolbar = Adw.ToolbarView()

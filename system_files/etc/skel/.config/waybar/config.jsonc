@@ -6,7 +6,7 @@
   "margin-left": 16,
   "margin-right": 16,
   "spacing": 6,
-  "modules-left": ["hyprland/workspaces"],
+  "modules-left": ["hyprland/workspaces", "wlr/taskbar"],
   "modules-center": ["clock"],
   "modules-right": [
     "network",
@@ -21,6 +21,13 @@
   "hyprland/workspaces": {
     "format": "{id}",
     "on-click": "activate"
+  },
+  "wlr/taskbar": {
+    "format": "{icon}",
+    "icon-size": 16,
+    "tooltip-format": "{title}",
+    "on-click": "activate",
+    "on-click-middle": "close"
   },
   "clock": {
     "format": "{:%a %d %b · %H:%M}",

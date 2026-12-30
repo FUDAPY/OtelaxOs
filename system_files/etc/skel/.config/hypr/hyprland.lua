@@ -14,7 +14,6 @@ hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 hl.env("GDK_BACKEND", "wayland,x11,*")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
-hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
 hl.env("SDL_VIDEODRIVER", "wayland")
 hl.env("CLUTTER_BACKEND", "wayland")
 hl.env("MOZ_ENABLE_WAYLAND", "1")
@@ -32,12 +31,13 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("otelax-desktop-clock")
     hl.exec_cmd("otelax-dock")
     hl.exec_cmd("hypridle")
+    hl.exec_cmd([[sh -c 'sleep 2 && command -v notify-send >/dev/null 2>&1 && notify-send "Otelax OS 45" "Escritorio Hyprland Wayland listo"']])
 end)
 
 -- Core programs
 local terminal    = "foot"
 local fileManager = "thunar"
-local menu        = "fuzzel"
+local menu        = "otelax-menu"
 local editor      = "codium"
 
 -- Compositor options
@@ -104,12 +104,15 @@ local mainMod = "SUPER"
 -- Core keybindings
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(menu))
+hl.bind(mainMod .. " + space",     hl.dsp.exec_cmd("fuzzel"))
 hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + C",         hl.dsp.exec_cmd(editor))
 hl.bind(mainMod .. " + Q",         hl.dsp.window.close())
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exit())
 hl.bind(mainMod .. " + V",         hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + F",         hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
+hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized"))
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("hyprctl dispatch togglespecialworkspace minimized"))
 hl.bind(mainMod .. " + Escape",    hl.dsp.exec_cmd("hyprlock"))
 
 -- Screenshots (grim + slurp + wl-clipboard)
