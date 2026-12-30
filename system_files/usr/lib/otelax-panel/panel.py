@@ -10,9 +10,12 @@ from gi.repository import Adw, Gtk  # noqa: E402
 
 import appearance  # noqa: E402
 import sections  # noqa: E402
+import ui_about  # noqa: E402
 import ui_appearance  # noqa: E402
+import ui_datetime  # noqa: E402
 import ui_display_audio  # noqa: E402
 import ui_gpu  # noqa: E402
+import ui_input  # noqa: E402
 import ui_network  # noqa: E402
 import ui_updates  # noqa: E402
 
@@ -31,10 +34,13 @@ class OtelaxPanelWindow(Adw.ApplicationWindow):
         self._rows_by_id: dict[str, Gtk.ListBoxRow] = {}
         self._stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self._stack.add_named(ui_appearance.AppearancePage(navigate_cb=self.select_section), "appearance")
+        self._stack.add_named(ui_input.InputPage(), "input")
         self._stack.add_named(ui_network.NetworkPage(), "network")
         self._stack.add_named(ui_display_audio.DisplayAudioPage(), "display_audio")
         self._stack.add_named(ui_gpu.GpuPage(), "gpu")
+        self._stack.add_named(ui_datetime.DateTimePage(), "datetime")
         self._stack.add_named(ui_updates.UpdatesPage(), "updates")
+        self._stack.add_named(ui_about.AboutPage(), "about")
 
         sidebar_toolbar = Adw.ToolbarView()
         sidebar_toolbar.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))

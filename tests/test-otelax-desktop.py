@@ -206,6 +206,11 @@ class TestOtelaxDesktop(unittest.TestCase):
             "thunar-volman",
             "gvfs",
             "loupe",
+            "libreoffice-writer",
+            "libreoffice-calc",
+            "libreoffice-impress",
+            "libreoffice-draw",
+            "libreoffice-langpack-es",
         ):
             self.assertIn(pkg, pkgs)
 

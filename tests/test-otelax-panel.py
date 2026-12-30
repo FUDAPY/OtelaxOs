@@ -19,6 +19,7 @@ sys.path.insert(0, str(PANEL_LIB))
 import appearance  # noqa: E402
 import gpu_parse  # noqa: E402
 import sections  # noqa: E402
+import system_info  # noqa: E402
 import updates  # noqa: E402
 
 
@@ -180,18 +181,107 @@ class TestOtelaxPanelGpuParse(unittest.TestCase):
 class TestOtelaxPanelSections(unittest.TestCase):
     def test_all_sections_are_enabled(self) -> None:
         by_title = {s.title: s for s in sections.PANEL_SECTIONS}
-        self.assertIn("Ajustes rápidos", by_title)
-        self.assertIn("Red y Wi-Fi", by_title)
-        self.assertIn("GPU", by_title)
-        self.assertIn("Actualizaciones y sistema", by_title)
-        self.assertIn("Pantalla y audio", by_title)
-
-        for title in ("Ajustes rápidos", "Red y Wi-Fi", "GPU", "Actualizaciones y sistema", "Pantalla y audio"):
+        expected_titles = (
+            "Ajustes rápidos",
+            "Ratón y teclado",
+            "Red y Wi-Fi",
+            "Pantalla y audio",
+            "GPU",
+            "Fecha y hora",
+            "Actualizaciones y sistema",
+            "Acerca de este sistema",
+        )
+        for title in expected_titles:
+            self.assertIn(title, by_title)
             self.assertTrue(by_title[title].enabled)
             self.assertTrue(by_title[title].category)
 
         disp = by_title["Pantalla y audio"]
         self.assertEqual(disp.badge, "")
+
+
+class TestOtelaxPanelSystemInfo(unittest.TestCase):
+    def test_input_settings_persistence_and_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "input.json"
+            defaults = system_info.load_input_settings(cfg)
+            self.assertEqual(defaults.kb_layout, "latam")
+            self.assertEqual(defaults.accel_profile, "adaptive")
+
+            custom = system_info.InputSettings(
+                kb_layout="es",
+                pointer_sensitivity=0.35,
+                accel_profile="flat",
+                natural_scroll=False,
+                left_handed=True,
+            )
+            system_info.save_input_settings(custom, cfg)
+            self.assertEqual(system_info.load_input_settings(cfg), custom)
+
+            recorded: List[List[str]] = []
+
+            def fake_runner(cmd: Sequence[str]) -> subprocess.CompletedProcess:
+                recorded.append(list(cmd))
+                return subprocess.CompletedProcess(list(cmd), 0, stdout="", stderr="")
+
+            system_info.apply_saved_input_settings(cfg, runner=fake_runner)
+            self.assertIn(["hyprctl", "keyword", "input:kb_layout", "es"], recorded)
+            self.assertIn(["hyprctl", "keyword", "input:sensitivity", "0.35"], recorded)
+            self.assertIn(["hyprctl", "keyword", "input:accel_profile", "flat"], recorded)
+            self.assertIn(["hyprctl", "keyword", "input:touchpad:natural_scroll", "false"], recorded)
+            self.assertIn(["hyprctl", "keyword", "input:left_handed", "true"], recorded)
+
+        with self.assertRaises(ValueError):
+            system_info.build_sensitivity_command(5.0)
+        with self.assertRaises(ValueError):
+            system_info.build_accel_profile_command("turbo")
+        with self.assertRaises(ValueError):
+            system_info.build_kb_layout_command("bad;id")
+
+    def test_timedatectl_parse_and_pkexec_commands(self) -> None:
+        sample = "Timezone=America/Asuncion\nNTP=yes\nTimeUSec=Wed 2026-12-30 15:30:00 -03\n"
+        st = system_info.parse_timedatectl_show(sample)
+        self.assertEqual(st.timezone, "America/Asuncion")
+        self.assertTrue(st.ntp_enabled)
+        self.assertIn("2026-12-30", st.local_time)
+
+        self.assertEqual(
+            system_info.build_set_timezone_command("America/Asuncion"),
+            ["pkexec", "timedatectl", "set-timezone", "America/Asuncion"],
+        )
+        self.assertEqual(
+            system_info.build_set_ntp_command(False),
+            ["pkexec", "timedatectl", "set-ntp", "false"],
+        )
+        with self.assertRaises(ValueError):
+            system_info.build_set_timezone_command("../bad tz; rm -rf /")
+
+    def test_collect_system_info_reads_files_and_printers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            os_rel = t / "os-release"
+            os_rel.write_text('PRETTY_NAME="Otelax OS 45"\n', encoding="utf-8")
+            cpu = t / "cpuinfo"
+            cpu.write_text("processor : 0\nmodel name : AMD Ryzen 5 Test\n", encoding="utf-8")
+            mem = t / "meminfo"
+            mem.write_text("MemTotal:       16777216 kB\n", encoding="utf-8")
+
+            def fake_lpstat(cmd: Sequence[str]) -> subprocess.CompletedProcess:
+                self.assertEqual(list(cmd), ["lpstat", "-p"])
+                return subprocess.CompletedProcess(
+                    list(cmd), 0, stdout="printer EPSON_L4160 is idle.\n", stderr=""
+                )
+
+            info = system_info.collect_system_info(
+                os_release_path=os_rel,
+                cpuinfo_path=cpu,
+                meminfo_path=mem,
+                runner=fake_lpstat,
+            )
+            self.assertEqual(info.os_name, "Otelax OS 45")
+            self.assertEqual(info.cpu_model, "AMD Ryzen 5 Test")
+            self.assertEqual(info.ram_total_gib, 16.0)
+            self.assertEqual(info.printers, ("EPSON_L4160",))
 
 
 class TestOtelaxPanelAppearance(unittest.TestCase):

@@ -111,7 +111,12 @@ echo "==> [02-packages] Installing Wayland-only Hyprland desktop stack"
     gvfs \
     gvfs-mtp \
     gvfs-smb \
-    loupe
+    loupe \
+    libreoffice-writer \
+    libreoffice-calc \
+    libreoffice-impress \
+    libreoffice-draw \
+    libreoffice-langpack-es
 
 echo "==> [02-packages] Verifying pinned Hyprland version (${HYPRLAND_VERSION})"
 INSTALLED_HYPRLAND_VERSION="$(rpm -q --qf '%{VERSION}\n' hyprland)"
