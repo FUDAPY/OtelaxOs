@@ -181,7 +181,7 @@ jobs:
             "mkdir -p /root/otelax-test && \
              dnf install -y --setopt=install_weak_deps=False python3 bash tar gzip"
 
-          tar -cf - tests system_files/usr/bin system_files/usr/lib system_files/usr/share/jajogua system_files/etc/skel/.config \
+          tar -cf - tests Containerfile build_files .github/workflows/iso-live.yml system_files/usr/bin system_files/usr/lib system_files/usr/share/jajogua system_files/etc/skel/.config \
             | ssh "${SSH_OPTS[@]}" root@127.0.0.1 "tar -xf - -C /root/otelax-test"
 
           echo "==> Running unit test suites inside Fedora 45 VM"
