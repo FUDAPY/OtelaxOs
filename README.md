@@ -23,12 +23,14 @@
 
 | Componente | Especificación verificada en el repositorio |
 | :--- | :--- |
-| **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.8-300.fc45.x86_64`) |
+| **Base del sistema** | `ghcr.io/ublue-os/base-main:45` (Fedora Atomic 45, `bootc`, `rpm-ostree`, kernel `7.3.11-300.fc45.x86_64`) |
 | **Escritorio (Wayland)** | `greetd` + `tuigreet` → `start-hyprland` · **Hyprland `0.57.2`** con configuración Lua (`hyprland.lua`, teclado `latam` por defecto, COPR `sdegler/hyprland`, respaldo `lionheartp/Hyprland`), barra superior flotante (`waybar` con `wlr/taskbar`, Wi-Fi, Bluetooth, volumen, CPU/RAM, batería, `tray` y acceso rápido a `otelax-panel`), menú de inicio estilo Windows 11 (`otelax-menu`, apps recientes/instaladas, búsqueda y Suspender/Reiniciar/Apagar), dock inferior flotante (`otelax-dock`, GTK4 + `gtk4-layer-shell` con zona exclusiva), reloj grande en español (`otelax-desktop-clock`), iconos/carpetas en escritorio (`pcmanfm-qt --desktop` + `layer-shell-qt`, tema `Papirus-Dark`), botones de ventana (`min/max/cerrar`), `foot` (tema oscuro + CSD), `fuzzel`, `mako`, `grim`, `slurp`, `hyprpaper` (respaldo), `hyprlock`, `hypridle` |
 | **Aplicaciones de uso diario** | **Firefox** (Wayland nativo, fijado en el dock), **LibreOffice en español** (`writer`, `calc`, `impress`, `draw`, `langpack-es`), soporte de archivos comprimidos **`.rar`, `.tar.*`, `.zip`, `.7z`** (`unar`, `7zip`, `file-roller`, `thunar-archive-plugin`), montaje automático de USB/MTP/SMB (`gvfs`, `gvfs-mtp`, `gvfs-smb`, `thunar-volman`) y visor de imágenes **`loupe`** |
+| **Periféricos e impresoras** | USB4/Thunderbolt (`bolt`), cámaras y teléfonos (`gvfs-gphoto2`, `gvfs-afc`), impresoras USB y de red (`cups`, `cups-browsed`, `avahi-daemon`, `system-config-printer`) y reglas udev para mandos (`steam-devices`) |
+| **Asistente de voz** | **Otelax Voz** (`/usr/bin/otelax-voice`, `otelax-voice.desktop`, atajo `Super + A` y fijado en el dock): motor de intenciones en español con lista blanca segura (apps, volumen, brillo, hora/fecha, bloqueo y energía con confirmación), captura con `pw-record`, síntesis `espeak-ng -v es-419` y detección automática de motores STT locales (`whisper-cli`, `whisper` o `hex`) |
 | **Identidad visual** | Plymouth con logotipo propio (`/usr/share/pixmaps/otelax-watermark.png` y `/usr/share/pixmaps/otelax-logo.png`), saludo `Otelax OS` en `tuigreet`, `/usr/lib/os-release` (`Otelax OS 45`, `ID_LIKE="fedora"`) y fondo `/usr/share/backgrounds/otelax/wallpaper.png` configurado en `hyprpaper` |
 | **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita (modo oscuro por defecto) sobre Flathub (`--user`), con tres pestañas: «Curadas» (Programación y Gaming en `curated.json`), «Recientes» (actualizadas recientemente vía API v2 de Flathub) y «Explorar» |
-| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`, modo oscuro por defecto, buscador y 8 secciones agrupadas por categoría): Ajustes rápidos (tema, bordes, gaps, acento, animaciones, fondo y editor `hyprland.lua`), Ratón y teclado, Red y Wi-Fi (`nmcli`), Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`), GPU (`gpu-run`), Fecha y hora (`timedatectl` + `pkexec`), Actualizaciones y sistema (`bootc` + `pkexec` + Antigravity Hub) y Acerca de este sistema (hardware, `sudo` e impresoras CUPS) |
+| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`, modo oscuro por defecto, buscador y 8 secciones agrupadas por categoría): Ajustes rápidos (tema, bordes, gaps, acento, animaciones, fondo y editor `hyprland.lua`), Ratón y teclado, Red y Wi-Fi (`nmcli`), Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`), GPU (`gpu-run`), Fecha y hora (`timedatectl` + `pkexec`), Actualizaciones y sistema (`bootc` + `pkexec` + Antigravity Hub) y Acerca de este sistema (hardware, `sudo`, impresoras CUPS y botón «Agregar impresora» con `system-config-printer`) |
 | **GPU (Intel, AMD y NVIDIA)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Mesa Intel y AMD (`amdgpu`, `amd-gpu-firmware`, `x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrappers `/usr/bin/gpu-run` y `/usr/bin/prime-run` |
 | **Editor del sistema** | **VSCodium (`codium`)** desde el repositorio RPM oficial (sin VS Code propietario de Microsoft) |
 | **Programación** | `podman` (`podman.socket` activo), `podman-compose`, `buildah`, `skopeo`, `git`, `python3`, `nodejs`, `npm`, `rust`, `cargo`, `golang`, `gcc`, `gcc-c++`, `clang`, `make`, `cmake` |
@@ -95,9 +97,9 @@ Otelax OS cuenta con una **ISO netinstall** basada en la ISO oficial de Fedora 4
 Otelax OS dispone de una **ISO Live UEFI** (`x86_64`) construida a partir de `ghcr.io/fudapy/otelaxos:stable` con `ublue-os/titanoboa` vía [.github/workflows/iso-live.yml](.github/workflows/iso-live.yml) ([live/Containerfile.live](live/Containerfile.live), [live/iso.yaml](live/iso.yaml), [live/greetd-live.toml](live/greetd-live.toml)).
 
 - **Cómo funciona:** arranca una sesión en vivo con inicio automático del usuario `liveuser` hacia Hyprland (con respaldo en `greetd` / `tuigreet`). El menú GRUB2 incluye la entrada estándar (`Otelax OS Live (Hyprland)`) y una entrada segura (`Otelax OS Live (Graficos basicos / nomodeset)`).
-- **Estado de distribución:** se genera bajo demanda (`workflow_dispatch`) y se publica como artifact `otelax-os-live-iso` (~4.55 GB, retención de 7 días) con archivo `.sha256`.
+- **Estado de distribución:** se genera bajo demanda (`workflow_dispatch`) y se publica como artifact `otelax-os-live-iso` (~4.62 GiB, retención de 7 días) con archivo `.sha256`.
 
-> **Nota sobre GitHub Releases:** GitHub Releases impone un límite máximo de **2 GiB por archivo**. La ISO netinstall (~1.2 GB) cabe en un único archivo; la ISO Live UEFI (~4.55 GB) requiere dividirse en partes menores a 2 GiB (por ejemplo, `.part-aa`, `.part-ab`, `.part-ac` con su `.sha256`) para publicarse en GitHub Releases.
+> **Nota sobre GitHub Releases:** GitHub Releases impone un límite máximo de **2 GiB por archivo**. La ISO netinstall (~1.2 GB) cabe en un único archivo; la ISO Live UEFI (~4.62 GiB) requiere dividirse en partes menores a 2 GiB (por ejemplo, `.part-aa`, `.part-ab`, `.part-ac` con su `.sha256`) para publicarse en GitHub Releases.
 
 ---
 
@@ -123,7 +125,7 @@ Otelax OS dispone de una **ISO Live UEFI** (`x86_64`) construida a partir de `gh
 - **GPU:** detección de Intel, AMD, NVIDIA o configuraciones híbridas y estrategia activa reportada por `/usr/bin/gpu-run` sin permisos de `root`.
 - **Fecha y hora:** consulta de hora local, zona horaria y estado NTP, con cambios confirmados vía `pkexec timedatectl`.
 - **Actualizaciones y sistema:** imagen activa mediante `bootc status --json`, cambio entre `:stable` y `:testing` o `bootc rollback` siempre con confirmación previa vía `pkexec`, y estado/versión local de Antigravity Hub sin `root`.
-- **Acerca de este sistema:** vista de solo lectura con versión del SO, kernel, CPU, memoria RAM, usuario/estado de `sudo` (`wheel`) e impresoras configuradas en CUPS.
+- **Acerca de este sistema:** vista de solo lectura con versión del SO, kernel, CPU, memoria RAM, usuario/estado de `sudo` (`wheel`), impresoras configuradas en CUPS y botón «Agregar impresora» (`system-config-printer`).
 
 ---
 
@@ -145,16 +147,16 @@ Cada paso es independiente: si Waydroid o Flatpak fallan, se registra `WARNING` 
 
 ## Calidad y verificación
 
-Estado verificado en `origin/main` (`25c1e0d`):
+Estado verificado en `origin/main` (`36468e0`):
 
 | Verificación | Qué valida | Estado actual |
 | :--- | :--- | :--- |
-| **Build OCI (`build.yml`, run `52212718383`, `25c1e0d`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), identidad visual de Otelax OS, paquetes de escritorio de Fase 12, ausencia de binarios propietarios y `bootc container lint` | `success` |
-| **Test (`test.yml`, run `52213921979`, `25c1e0d`) — Unitarias y ShellCheck** | `shellcheck -x` OK y 69 pruebas unitarias en `ubuntu-latest` y VM **Fedora 45** (`first-boot`, `gpu-run`, `panel network`, `JAJOGUA`, `JAJOGUA curadas`, `Otelax Panel`, `Pantalla/Audio/Bluetooth`, `test-live-iso-config.py` y `test-otelax-desktop.py`) | `success` |
+| **Build OCI (`build.yml`, run `52969907223`, `36468e0`)** | Construcción del `Containerfile`, compuerta estricta de versión `hyprland` (`0.57.2`), identidad visual de Otelax OS, paquetes de escritorio, periféricos/impresoras, Otelax Voz, ausencia de binarios propietarios y `bootc container lint` | `success` |
+| **Test (`test.yml`, run `52972608522`, `36468e0`) — Unitarias y ShellCheck** | `shellcheck -x` OK y 83 pruebas unitarias en `ubuntu-latest` y VM **Fedora 45** (`first-boot` 9, `gpu-run` 7, `panel network` 8, `JAJOGUA` 9, `JAJOGUA curadas` 9, `Otelax Panel` 16, `Pantalla/Audio/Bluetooth` 8, `Otelax Desktop` 12 y `Otelax Voz` 5) | `success` |
 | **Smoke Test QEMU (`tests/qemu-smoke-test.sh`)** | Generación de disco `qcow2` con `image-builder-cli`, arranque UEFI+KVM en QEMU, `nvidia-drm.modeset=1`, `greetd.service` activo con usuario `greetd`, `otelax-firstboot --dry-run`, versión `0.57.2`, sintaxis Lua (`Hyprland --verify-config` sobre `hyprland.lua`) y Electron sandbox | `success` |
-| **Promote to Stable (`promote.yml`, run `52217086172`, `25c1e0d`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | `success` |
-| **Build Netinstall ISO (`iso.yml`, run `52217127825`, `25c1e0d`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | `success` |
-| **Build Live ISO (`iso-live.yml`, run `52217135401`, `25c1e0d`)** | Construcción con `ublue-os/titanoboa`, verificación de layout (`/LiveOS/squashfs.img`, `/images/pxeboot/{vmlinuz,initrd.img}`, `/EFI/BOOT/{BOOTX64.EFI,grubx64.efi,mmx64.efi,grub.cfg}`), arranque UEFI verificado en QEMU local y publicación del artifact `otelax-os-live-iso` (7 días) | `success` |
+| **Promote to Stable (`promote.yml`, run `52975174523`, `36468e0`)** | Promoción del digest probado a `ghcr.io/fudapy/otelaxos:stable` | `success` |
+| **Build Netinstall ISO (`iso.yml`, run `52975230787`, `36468e0`)** | Validación del Kickstart (`ksvalidator -v F45`), generación de la ISO netinstall con `mkksiso` (en VM Fedora 45 Cloud), arranque en QEMU verificando inicio de Anaconda sin error de comando `bootc` y publicación de artifact (7 días) | `success` |
+| **Build Live ISO (`iso-live.yml`, run `52975236284`, `36468e0`)** | Construcción con `ublue-os/titanoboa`, verificación de layout (`/LiveOS/squashfs.img`, `/images/pxeboot/{vmlinuz,initrd.img}`, `/EFI/BOOT/{BOOTX64.EFI,grubx64.efi,mmx64.efi,grub.cfg}`), arranque UEFI básico y publicación del artifact `otelax-os-live-iso` (~4.62 GiB, 7 días) | `success` |
 
 > **Limitaciones y elementos NO verificados en hardware físico real:**
 > La validación realizada hasta la fecha es 100 % automatizada (pruebas unitarias + VM Fedora 45 + QEMU headless). Queda pendiente la prueba en **hardware físico real** antes de publicar la primera GitHub Release de la ISO netinstall:
