@@ -74,10 +74,10 @@ class TestOtelaxDesktop(unittest.TestCase):
         right = cfg["modules-right"]
         for mod in ("network", "bluetooth", "pulseaudio", "tray", "custom/panel"):
             self.assertIn(mod, right)
-        self.assertEqual(cfg["network"]["on-click"], "otelax-panel")
-        self.assertEqual(cfg["bluetooth"]["on-click"], "otelax-panel")
-        self.assertEqual(cfg["pulseaudio"]["on-click"], "otelax-panel")
-        self.assertEqual(cfg["custom/panel"]["on-click"], "otelax-panel")
+        self.assertEqual(cfg["network"]["on-click"], "otelax-quick-settings")
+        self.assertEqual(cfg["bluetooth"]["on-click"], "otelax-quick-settings")
+        self.assertEqual(cfg["pulseaudio"]["on-click"], "otelax-quick-settings")
+        self.assertEqual(cfg["custom/panel"]["on-click"], "otelax-quick-settings")
 
     def test_pcmanfm_qt_config_uses_otelax_wallpaper(self) -> None:
         conf_path = SKEL_CONFIG / "pcmanfm-qt" / "default" / "settings.conf"

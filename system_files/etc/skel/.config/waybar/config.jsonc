@@ -38,7 +38,7 @@
     "format-ethernet": "\uf6ff ETH",
     "format-disconnected": "\uf127 OFFLINE",
     "tooltip-format": "{ifname}: {ipaddr}",
-    "on-click": "otelax-panel"
+    "on-click": "otelax-quick-settings"
   },
   "bluetooth": {
     "format": "\uf293 {status}",
@@ -48,12 +48,12 @@
     "tooltip-format": "{controller_alias}\t{controller_address}",
     "tooltip-format-connected": "{controller_alias}\n{device_enumerate}",
     "tooltip-format-enumerate-connected": "{device_alias}",
-    "on-click": "otelax-panel"
+    "on-click": "otelax-quick-settings"
   },
   "pulseaudio": {
     "format": "\uf028 {volume}%",
     "format-muted": "\uf6a9 MUTE",
-    "on-click": "otelax-panel"
+    "on-click": "otelax-quick-settings"
   },
   "cpu": {
     "interval": 5,
@@ -73,7 +73,7 @@
   },
   "custom/panel": {
     "format": "\uf1de",
-    "tooltip-format": "Otelax Panel",
-    "on-click": "otelax-panel"
+    "tooltip-format": "Quick Settings",
+    "on-click": "otelax-quick-settings"
   }
 }
