@@ -87,6 +87,9 @@ jobs:
       - name: Run Otelax Settings devices and network unit tests
         run: python3 tests/test-settings-devices-network.py
 
+      - name: Run Otelax Settings apps and accounts unit tests
+        run: python3 tests/test-settings-apps-accounts.py
+
   unit-tests-fedora:
     name: Unit Tests (Fedora 45 VM)
     if: >-
@@ -214,6 +217,7 @@ jobs:
           python3 tests/test-settings-core.py
           python3 tests/test-settings-system.py
           python3 tests/test-settings-devices-network.py
+          python3 tests/test-settings-apps-accounts.py
           REMOTE_EOF
 
   qemu-smoke-test:
