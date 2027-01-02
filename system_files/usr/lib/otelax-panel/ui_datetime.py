@@ -66,6 +66,20 @@ class DateTimePage(Adw.PreferencesPage):
         tz_group.add(self._feedback_row)
         self.add(tz_group)
 
+        locale_group = Adw.PreferencesGroup(
+            title="Idioma y región",
+            description="Cambia el idioma del sistema mediante localectl y pkexec.",
+        )
+        self._locale_dropdown = Gtk.DropDown.new_from_strings(list(system_info.COMMON_LOCALES))
+        self._locale_dropdown.set_valign(Gtk.Align.CENTER)
+        locale_row = Adw.ActionRow(title="Idioma del sistema", subtitle="Selecciona y aplica.", use_markup=False)
+        locale_btn = Gtk.Button(label="Aplicar", valign=Gtk.Align.CENTER)
+        locale_btn.connect("clicked", self._on_apply_locale_clicked)
+        locale_row.add_suffix(self._locale_dropdown)
+        locale_row.add_suffix(locale_btn)
+        locale_group.add(locale_row)
+        self.add(locale_group)
+
         self.refresh()
 
     def refresh(self) -> None:
@@ -132,6 +146,17 @@ class DateTimePage(Adw.PreferencesPage):
             "Cambiar zona horaria",
             f"Se ejecutará pkexec timedatectl set-timezone {tz}.",
             lambda: system_info.run_set_timezone(tz),
+        )
+
+    def _on_apply_locale_clicked(self, _btn: Gtk.Button) -> None:
+        idx = self._locale_dropdown.get_selected()
+        if idx >= len(system_info.COMMON_LOCALES):
+            return
+        locale = system_info.COMMON_LOCALES[idx]
+        self._confirm_and_run(
+            "Cambiar idioma del sistema",
+            f"Se ejecutará pkexec localectl set-locale LANG={locale}.",
+            lambda: system_info._default_runner(system_info.build_set_locale_command(locale)),
         )
 
     def _on_ntp_toggled(self, row: Adw.SwitchRow, _param: object) -> None:

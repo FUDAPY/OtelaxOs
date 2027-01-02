@@ -234,6 +234,44 @@ def run_set_ntp(enabled: bool, runner: Optional[Runner] = None) -> subprocess.Co
     return exec_fn(build_set_ntp_command(enabled))
 
 
+COMMON_LOCALES: Tuple[str, ...] = (
+    "es_PY.UTF-8",
+    "es_AR.UTF-8",
+    "es_ES.UTF-8",
+    "es_MX.UTF-8",
+    "en_US.UTF-8",
+)
+LOCALE_RE = re.compile(r"^[a-z]{2}_[A-Z]{2}\.UTF-8$")
+
+
+def parse_localectl_status(stdout: str) -> str:
+    for raw in (stdout or "").splitlines():
+        s = raw.strip()
+        if "LANG=" in s:
+            for token in s.split():
+                if token.startswith("LANG="):
+                    return token.split("=", 1)[1].strip()
+    return "es_PY.UTF-8"
+
+
+def get_locale_status(runner: Optional[Runner] = None) -> str:
+    exec_fn = runner or _default_runner
+    try:
+        proc = exec_fn(["localectl", "status"])
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return "es_PY.UTF-8"
+    if proc.returncode != 0:
+        return "es_PY.UTF-8"
+    return parse_localectl_status(proc.stdout)
+
+
+def build_set_locale_command(locale: str) -> List[str]:
+    clean = locale.strip()
+    if not LOCALE_RE.match(clean):
+        raise ValueError(f"Idioma/región inválido: '{locale}'")
+    return ["pkexec", "localectl", "set-locale", f"LANG={clean}"]
+
+
 def _read_os_pretty_name(os_release_path: Path) -> str:
     try:
         for line in os_release_path.read_text(encoding="utf-8").splitlines():
