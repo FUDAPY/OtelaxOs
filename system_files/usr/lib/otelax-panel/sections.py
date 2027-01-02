@@ -1,9 +1,9 @@
-"""Otelax Panel - Section registry (pure Python, no GTK dependency)."""
+"""Otelax Settings - Section and category registry (pure Python, no GTK dependency)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Dict, Tuple
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,7 @@ class PanelSection:
     category: str = ""
 
 
+# Preserved for backward compatibility with existing Otelax Panel checks
 PANEL_SECTIONS: Tuple[PanelSection, ...] = (
     PanelSection(
         section_id="appearance",
@@ -74,3 +75,29 @@ PANEL_SECTIONS: Tuple[PanelSection, ...] = (
         category="Sistema",
     ),
 )
+
+
+# Official 13 categories for Otelax Settings
+SETTINGS_CATEGORIES: Tuple[PanelSection, ...] = (
+    PanelSection("home", "Inicio", "go-home-symbolic", True, "", "Principal"),
+    PanelSection("system", "Sistema", "computer-symbolic", True, "", "Sistema y dispositivos"),
+    PanelSection("devices", "Bluetooth y dispositivos", "bluetooth-active-symbolic", True, "", "Sistema y dispositivos"),
+    PanelSection("network", "Red e Internet", "network-wireless-symbolic", True, "", "Sistema y dispositivos"),
+    PanelSection("personalization", "Personalización", "preferences-desktop-appearance-symbolic", True, "", "Entorno"),
+    PanelSection("apps", "Aplicaciones", "view-app-grid-symbolic", True, "", "Entorno"),
+    PanelSection("accounts", "Cuentas", "avatar-default-symbolic", True, "", "Entorno"),
+    PanelSection("datetime", "Hora e idioma", "preferences-system-time-symbolic", True, "", "Entorno"),
+    PanelSection("gaming", "Gaming", "input-gaming-symbolic", True, "", "Experiencia y seguridad"),
+    PanelSection("accessibility", "Accesibilidad", "preferences-desktop-accessibility-symbolic", True, "", "Experiencia y seguridad"),
+    PanelSection("security", "Privacidad y seguridad", "security-high-symbolic", True, "", "Experiencia y seguridad"),
+    PanelSection("updates", "Actualizaciones y sistema", "software-update-available-symbolic", True, "", "Administración"),
+    PanelSection("advanced", "Herramientas avanzadas", "utilities-terminal-symbolic", True, "", "Administración"),
+)
+
+LEGACY_SECTION_MAP: Dict[str, str] = {
+    "appearance": "personalization",
+    "input": "devices",
+    "display_audio": "system",
+    "gpu": "gaming",
+    "about": "system",
+}

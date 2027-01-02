@@ -78,6 +78,9 @@ jobs:
       - name: Run Live ISO config unit tests
         run: python3 tests/test-live-iso-config.py
 
+      - name: Run Otelax Settings core unit tests
+        run: python3 tests/test-settings-core.py
+
   unit-tests-fedora:
     name: Unit Tests (Fedora 45 VM)
     if: >-
@@ -202,6 +205,7 @@ jobs:
           python3 tests/test-otelax-desktop.py
           python3 tests/test-otelax-voice.py
           python3 tests/test-live-iso-config.py
+          python3 tests/test-settings-core.py
           REMOTE_EOF
 
   qemu-smoke-test:
