@@ -29,8 +29,8 @@
 | **Periféricos e impresoras** | USB4/Thunderbolt (`bolt`), cámaras y teléfonos (`gvfs-gphoto2`, `gvfs-afc`), impresoras USB y de red (`cups`, `cups-browsed`, `avahi-daemon`, `system-config-printer`) y reglas udev para mandos (`steam-devices`) |
 | **Asistente de voz** | **Otelax Voz** (`/usr/bin/otelax-voice`, `otelax-voice.desktop`, atajo `Super + A` y fijado en el dock): motor de intenciones en español con lista blanca segura (apps, volumen, brillo, hora/fecha, bloqueo y energía con confirmación), captura con `pw-record`, síntesis `espeak-ng -v es-419` y detección automática de motores STT locales (`whisper-cli`, `whisper` o `hex`) |
 | **Identidad visual** | Plymouth con logotipo propio (`/usr/share/pixmaps/otelax-watermark.png` y `/usr/share/pixmaps/otelax-logo.png`), saludo `Otelax OS` en `tuigreet`, `/usr/lib/os-release` (`Otelax OS 45`, `ID_LIKE="fedora"`) y fondo `/usr/share/backgrounds/otelax/wallpaper.png` configurado en `hyprpaper` |
-| **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita (modo oscuro por defecto) sobre Flathub (`--user`), con tres pestañas: «Curadas» (Programación y Gaming en `curated.json`), «Recientes» (actualizadas recientemente vía API v2 de Flathub) y «Explorar» |
-| **Panel de control** | **Otelax Panel** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): panel unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`, modo oscuro por defecto, buscador y 8 secciones agrupadas por categoría): Ajustes rápidos (tema, bordes, gaps, acento, animaciones, fondo y editor `hyprland.lua`), Ratón y teclado, Red y Wi-Fi (`nmcli`), Pantalla, audio y Bluetooth (`wpctl`, `hyprctl`, `bluetoothctl`), GPU (`gpu-run`), Fecha y hora (`timedatectl` + `pkexec`), Actualizaciones y sistema (`bootc` + `pkexec` + Antigravity Hub) y Acerca de este sistema (hardware, `sudo`, impresoras CUPS y botón «Agregar impresora» con `system-config-printer`) |
+| **Tienda de aplicaciones** | **JAJOGUA** (`/usr/bin/jajogua`, `jajogua.desktop`): tienda propia en GTK4 + libadwaita (modo oscuro por defecto) sobre Flathub (`--user`), en **vista cuadriculada** con tarjetas, recuadros de iconos cacheados por HTTPS y tres pestañas: «Curadas» (Programación y Gaming en `curated.json`), «Recientes» (API v2 de Flathub) y «Explorar» |
+| **Centro de configuración** | **Otelax Settings** (`/usr/bin/otelax-panel`, `otelax-panel.desktop`): centro unificado en GTK4 + libadwaita (`Adw.NavigationSplitView`, modo oscuro/claro/automático, logotipo oficial, botones de ventana a la izquierda, buscador global por sinónimos y **13 categorías**: Inicio, Sistema, Bluetooth y dispositivos, Red e Internet, Personalización, Aplicaciones, Cuentas, Hora e idioma, Gaming, Accesibilidad, Privacidad y seguridad, Actualizaciones y sistema y Herramientas avanzadas). Incluye panel rápido separado **Otelax Quick Settings** (`/usr/bin/otelax-quick-settings`, `gtk4-layer-shell`, integrado en Waybar y `Super + A`) |
 | **GPU (Intel, AMD y NVIDIA)** | NVIDIA Open precompilado desde `ghcr.io/ublue-os/akmods-nvidia-open:main-45` (`kmod-nvidia` + userspace estilo negativo17) + `libva-nvidia-driver`; Mesa Intel y AMD (`amdgpu`, `amd-gpu-firmware`, `x86_64` e `i686`); `nvidia-drm.modeset=1` declarativo en `/usr/lib/bootc/kargs.d/10-nvidia.toml`; wrappers `/usr/bin/gpu-run` y `/usr/bin/prime-run` |
 | **Editor del sistema** | **VSCodium (`codium`)** desde el repositorio RPM oficial (sin VS Code propietario de Microsoft) |
 | **Programación** | `podman` (`podman.socket` activo), `podman-compose`, `buildah`, `skopeo`, `git`, `python3`, `nodejs`, `npm`, `rust`, `cargo`, `golang`, `gcc`, `gcc-c++`, `clang`, `make`, `cmake` |
@@ -105,27 +105,50 @@ Otelax OS dispone de una **ISO Live UEFI** (`x86_64`) construida a partir de `gh
 
 ## Tienda JAJOGUA
 
-**JAJOGUA** (`/usr/bin/jajogua`, lanzador en el menú vía `/usr/share/applications/jajogua.desktop`) es la tienda de aplicaciones propia de Otelax OS en **GTK4 + libadwaita** (modo oscuro por defecto):
+**JAJOGUA** (`/usr/bin/jajogua`, lanzador en el menú vía `/usr/share/applications/jajogua.desktop`) es la tienda de aplicaciones propia de Otelax OS en **GTK4 + libadwaita** (modo oscuro por defecto) con **vista cuadriculada de tarjetas y recuadros de iconos**:
 
-- **Fuente:** **Flathub** en modo usuario (`flatpak --user`, sin requerir permisos de `root`). Las aplicaciones Flatpak instaladas a nivel `--system` se muestran en solo lectura con la etiqueta `"Sistema"` y no se desinstalan desde JAJOGUA.
+- **Fuente:** **Flathub** en modo usuario (`flatpak --user`, sin requerir permisos de `root`). Las aplicaciones Flatpak instaladas a nivel `--system` se muestran en solo lectura con la etiqueta `"Sistema (solo lectura)"` y no se desinstalan desde JAJOGUA.
+- **Iconos y caché:** carga asíncrona desde AppStream local o Flathub API v2 (HTTPS) con caché en `~/.cache/jajogua/icons/` e icono de respaldo.
 - **Pestaña «Curadas»:** categorías **Programación** y **Gaming** definidas en `curated.json`, con insignia explícita de verificación en Flathub (`Verificada en Flathub` / `Sin verificación de Flathub`).
 - **Pestaña «Recientes»:** consulta en segundo plano las aplicaciones actualizadas recientemente en Flathub vía API v2 (`/api/v2/collection/recently-updated`) con fallback limpio sin conexión.
 - **Pestaña «Explorar»:** catálogo híbrido con índice AppStream local para búsqueda offline (sincronizable con el botón **Sincronizar** o `flatpak update --user --appstream`) y consulta bajo demanda por HTTPS a la API v2 de Flathub para detalles extendidos.
 
 ---
 
-## Otelax Panel
+## Otelax Settings y Quick Settings
 
-**Otelax Panel** (`/usr/bin/otelax-panel`, lanzador en el menú vía `/usr/share/applications/otelax-panel.desktop`) es el panel de control unificado de Otelax OS en **GTK4 + libadwaita** (`Adw.NavigationSplitView`), en **modo oscuro por defecto**, con buscador y ocho secciones agrupadas por categoría en barra lateral:
+**Otelax Settings** (`/usr/bin/otelax-panel`, `Super + I`, lanzador `/usr/share/applications/otelax-panel.desktop`) es el centro de configuración unificado de Otelax OS en **GTK4 + libadwaita** (`Adw.NavigationSplitView`), con fuente única de preferencias en `~/.config/otelax-settings/config.json` (con migración automática desde configuraciones previas), **buscador global por sinónimos**, **tema oscuro/claro/automático** y **13 categorías**:
 
-- **Ajustes rápidos:** selector de tema **Oscuro / Claro / Automático**, **redondeo de ventanas**, **espaciado (gaps)**, **color de borde activo**, interruptor de **animaciones de Hyprland**, selector de **fondo de escritorio** y acceso directo para editar `~/.config/hypr/hyprland.lua` en VSCodium.
-- **Ratón y teclado:** distribución **`LATAM` / `ES` / `US`**, área de prueba de teclas, sensibilidad del puntero, perfil de aceleración (Adaptativa/Plana), desplazamiento natural del panel táctil y modo para zurdos.
-- **Red y Wi-Fi:** estado de dispositivos Ethernet/Wi-Fi, listado de redes visibles, conexión con contraseña y desconexión vía `nmcli`.
-- **Pantalla, audio y Bluetooth:** control de audio con `wpctl` (PipeWire/WirePlumber: volumen, mute y salida predeterminada), consulta/configuración de monitores con `hyprctl monitors -j` y gestión básica de Bluetooth con `bluetoothctl`.
-- **GPU:** detección de Intel, AMD, NVIDIA o configuraciones híbridas y estrategia activa reportada por `/usr/bin/gpu-run` sin permisos de `root`.
-- **Fecha y hora:** consulta de hora local, zona horaria y estado NTP, con cambios confirmados vía `pkexec timedatectl`.
-- **Actualizaciones y sistema:** imagen activa mediante `bootc status --json`, cambio entre `:stable` y `:testing` o `bootc rollback` siempre con confirmación previa vía `pkexec`, y estado/versión local de Antigravity Hub sin `root`.
-- **Acerca de este sistema:** vista de solo lectura con versión del SO, kernel, CPU, memoria RAM, usuario/estado de `sudo` (`wheel`), impresoras configuradas en CUPS y botón «Agregar impresora» (`system-config-printer`).
+- **Inicio:** tarjeta del dispositivo, estado `bootc`, 6 accesos rápidos y estado del sistema.
+- **Sistema:** información del equipo, pantallas/monitores (`hyprctl`), audio (`wpctl`), No molestar (`makoctl`), almacenamiento (`df`), batería/perfil de energía (`upower`/`powerprofilesctl`) y espacios de trabajo.
+- **Bluetooth y dispositivos:** Bluetooth (`bluetoothctl`), mouse/touchpad/teclado, impresoras CUPS (`lpstat` + `system-config-printer`), USB (`lsusb`), Thunderbolt (`boltctl`), cámaras y mandos.
+- **Red e Internet:** Wi-Fi/Ethernet (`nmcli`), perfiles guardados, VPN, DNS, punto de acceso y estado del firewall (`firewall-cmd`).
+- **Personalización:** tema, acento, fondo, redondeo, gaps, animaciones, posición de botones de ventana (izquierda/derecha), tema de iconos, tamaño de cursor, opacidad, sonidos y acceso a `hyprland.lua`.
+- **Aplicaciones:** aplicaciones predeterminadas (`xdg-mime`), Flatpaks instalados (sistema solo lectura), inicio de usuario y acceso directo a **JAJOGUA**.
+- **Cuentas:** cuenta actual, usuarios locales, grupo `wheel`/`sudo`, gestor `greetd` y cambio de contraseña mediante `pkexec`.
+- **Hora e idioma:** fecha/hora/zona horaria/NTP (`pkexec timedatectl`) e idioma del sistema (`pkexec localectl`).
+- **Gaming:** estado de Steam, GameMode, MangoHud, detección de GPU (`gpu-run`/`prime-run`) y mandos.
+- **Accesibilidad:** escala de texto, alto contraste y estado de herramientas de asistencia.
+- **Privacidad y seguridad:** firewall, SSH, cámaras, usuarios privilegiados y registro de auditoría local de Polkit (`0600`, sin contraseñas).
+- **Actualizaciones y sistema:** estado `bootc`, **`bootc upgrade`**, cambio entre `:stable` y `:testing`, `rollback` (siempre con confirmación previa y `pkexec`) y estado de Antigravity Hub.
+- **Herramientas avanzadas:** terminal `foot`, toolchains de desarrollo, servicios `systemd` y advertencias recientes de `journalctl`.
+
+**Otelax Quick Settings** (`/usr/bin/otelax-quick-settings`, `Super + A` o clic en los módulos de red/Bluetooth/volumen/panel de Waybar) es un panel emergente ligero en `gtk4-layer-shell` para controles inmediatos (Wi-Fi, Bluetooth, Modo oscuro, No molestar, VPN, Modo avión, volumen, micrófono, brillo, batería, bloqueo y acceso a Otelax Settings), sanitizando `LD_PRELOAD` antes de lanzar aplicaciones.
+
+### Atajos principales de Hyprland
+
+| Atajo | Acción |
+| :--- | :--- |
+| `Super + I` | Otelax Settings |
+| `Super + A` | Otelax Quick Settings |
+| `Super + Shift + A` | Otelax Voz |
+| `Super + Space` | Otelax Menu |
+| `Super + S` | Búsqueda (`fuzzel`) |
+| `Super + E` | Thunar (archivos) |
+| `Super + D` | Mostrar escritorio |
+| `Super + L` | Bloquear sesión (`hyprlock`) |
+| `Alt + Tab` | Cambiar ventana |
+| `Ctrl + Alt + T` / `Super + Enter` | Terminal (`foot`) |
 
 ---
 
