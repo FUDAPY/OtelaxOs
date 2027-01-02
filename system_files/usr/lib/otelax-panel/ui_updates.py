@@ -33,6 +33,16 @@ class UpdatesPage(Adw.PreferencesPage):
             description="Las operaciones de cambio de canal y rollback requieren autorización (pkexec) y se aplican al reiniciar.",
         )
 
+        upgrade_row = Adw.ActionRow(
+            title="Buscar e instalar actualizaciones",
+            subtitle="Ejecuta bootc upgrade de forma atómica y aplica al reiniciar.",
+        )
+        upgrade_btn = Gtk.Button(label="Actualizar ahora", valign=Gtk.Align.CENTER)
+        upgrade_btn.add_css_class("suggested-action")
+        upgrade_btn.connect("clicked", lambda _b: self._confirm_upgrade())
+        upgrade_row.add_suffix(upgrade_btn)
+        self._actions_group.add(upgrade_row)
+
         stable_row = Adw.ActionRow(
             title="Canal estable (:stable)",
             subtitle=updates.STABLE_IMAGE_REF,
@@ -185,6 +195,21 @@ class UpdatesPage(Adw.PreferencesPage):
         if isinstance(root, Gtk.Widget):
             dialog.present(root)
         return False
+
+    def _confirm_upgrade(self) -> None:
+        self._present_confirmation(
+            heading="Actualizar Otelax OS",
+            body=(
+                "Se ejecutará `pkexec bootc upgrade`. "
+                "El sistema pedirá autorización de administrador y la actualización se aplicará al reiniciar."
+            ),
+            confirm_label="Confirmar actualización",
+            destructive=False,
+            on_confirm=lambda: self._run_privileged(
+                updates.run_bootc_upgrade,
+                "Actualización verificada",
+            ),
+        )
 
     def _confirm_switch(self, channel: str) -> None:
         ref = updates.CHANNEL_REFS[channel]

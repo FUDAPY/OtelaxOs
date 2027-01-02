@@ -147,6 +147,29 @@ def build_rollback_command() -> List[str]:
     return [PKEXEC_BIN, BOOTC_BIN, "rollback"]
 
 
+def build_upgrade_command() -> List[str]:
+    """Build a privileged `pkexec bootc upgrade` command."""
+    return [PKEXEC_BIN, BOOTC_BIN, "upgrade"]
+
+
+def run_bootc_upgrade(runner: Optional[Runner] = None) -> str:
+    """Execute `pkexec bootc upgrade` (caller must confirm with user first)."""
+    cmd = build_upgrade_command()
+    exec_fn = runner or _default_runner
+    try:
+        proc = exec_fn(cmd)
+    except FileNotFoundError as exc:
+        raise BootcNotFoundError("No se encontró 'pkexec' o 'bootc' en el sistema.") from exc
+    except OSError as exc:
+        raise BootcActionError(f"Error al ejecutar actualización: {exc}") from exc
+
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise BootcActionError(f"Error al actualizar el sistema: {detail or f'código {proc.returncode}'}")
+
+    return (proc.stdout or "Actualización completada o sin cambios nuevos.").strip()
+
+
 def _default_runner(cmd: Sequence[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
         list(cmd),
