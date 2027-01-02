@@ -180,11 +180,13 @@ class TestOtelaxDesktop(unittest.TestCase):
 
         foot_ini = (SKEL_CONFIG / "foot" / "foot.ini").read_text(encoding="utf-8")
         self.assertIn("background=11141c", foot_ini)
+        self.assertIn("[colors-dark]", foot_ini)
+        self.assertNotIn("\n[colors]\n", foot_ini)
         self.assertIn("[csd]", foot_ini)
 
         for gtk_dir in ("gtk-3.0", "gtk-4.0"):
             ini = (SKEL_CONFIG / gtk_dir / "settings.ini").read_text(encoding="utf-8")
-            self.assertIn("gtk-decoration-layout=icon:minimize,maximize,close", ini)
+            self.assertIn("gtk-decoration-layout=minimize,maximize,close:", ini)
 
         waybar_cfg = json.loads((SKEL_CONFIG / "waybar" / "config.jsonc").read_text(encoding="utf-8"))
         self.assertIn("wlr/taskbar", waybar_cfg["modules-left"])
@@ -242,6 +244,65 @@ class TestOtelaxDesktop(unittest.TestCase):
 
         lua = (SKEL_CONFIG / "hypr" / "hyprland.lua").read_text(encoding="utf-8")
         self.assertIn("otelax-voice", lua)
+
+    def test_phase05_ld_preload_sanitization_menu_geometry_buttons_and_binds(self) -> None:
+        from menu_model import clean_subprocess_env, compute_menu_geometry
+
+        cleaned_only = clean_subprocess_env(
+            {"PATH": "/usr/bin", "LD_PRELOAD": "/usr/lib64/libgtk4-layer-shell.so.0"}
+        )
+        self.assertNotIn("LD_PRELOAD", cleaned_only)
+        self.assertEqual(cleaned_only["PATH"], "/usr/bin")
+
+        cleaned_mixed = clean_subprocess_env(
+            {"LD_PRELOAD": "/usr/lib64/libgtk4-layer-shell.so.0:/usr/lib64/libcustom.so"}
+        )
+        self.assertEqual(cleaned_mixed["LD_PRELOAD"], "/usr/lib64/libcustom.so")
+
+        for w, h in ((1280, 720), (1366, 768), (1920, 1080), (2560, 1440)):
+            mw, mh = compute_menu_geometry(w, h)
+            self.assertLessEqual(mw, 640)
+            self.assertLessEqual(mw, w)
+            self.assertLessEqual(mh, h - 50 - 82)
+            self.assertGreaterEqual(mh, 320)
+
+        dock_src = (DESKTOP_LIB / "dock_ui.py").read_text(encoding="utf-8")
+        menu_src = (DESKTOP_LIB / "menu_ui.py").read_text(encoding="utf-8")
+        self.assertIn("env=clean_subprocess_env()", dock_src)
+        self.assertIn("env=clean_subprocess_env()", menu_src)
+
+        panel_src = (REPO_ROOT / "system_files" / "usr" / "lib" / "otelax-panel" / "panel.py").read_text(
+            encoding="utf-8"
+        )
+        jajogua_src = (REPO_ROOT / "system_files" / "usr" / "lib" / "jajogua" / "app.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('decoration_layout="minimize,maximize,close:"', panel_src)
+        self.assertIn('decoration_layout="minimize,maximize,close:"', jajogua_src)
+        self.assertIn("Gtk.FlowBox", jajogua_src)
+        self.assertIn("jajogua-icon-frame", jajogua_src)
+
+        lua = (SKEL_CONFIG / "hypr" / "hyprland.lua").read_text(encoding="utf-8")
+        binds = []
+        for line in lua.splitlines():
+            s = line.strip()
+            if s.startswith("hl.bind("):
+                key_expr = s.split(",", 1)[0].replace("hl.bind(", "").strip()
+                binds.append(key_expr)
+        self.assertEqual(len(binds), len(set(binds)), f"Duplicate keybinds found: {binds}")
+        for expected in (
+            'mainMod .. " + I"',
+            'mainMod .. " + A"',
+            'mainMod .. " + SHIFT + A"',
+            'mainMod .. " + L"',
+            'mainMod .. " + D"',
+            'mainMod .. " + space"',
+            'mainMod .. " + S"',
+            'mainMod .. " + E"',
+            '"ALT + Tab"',
+            '"CTRL + ALT + T"',
+        ):
+            self.assertIn(expected, binds)
 
 
 if __name__ == "__main__":

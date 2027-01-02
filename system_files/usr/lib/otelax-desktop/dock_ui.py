@@ -18,6 +18,7 @@ gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, Gtk, Gtk4LayerShell as LayerShell  # noqa: E402
 
 from dock_model import DockItem, load_pinned_items  # noqa: E402
+from menu_model import clean_subprocess_env  # noqa: E402
 
 DOCK_CSS = b"""
 window.otelax-dock-window {
@@ -51,6 +52,7 @@ def _launch(command: tuple[str, ...]) -> None:
     try:
         subprocess.Popen(
             list(command),
+            env=clean_subprocess_env(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

@@ -13,8 +13,10 @@ from __future__ import annotations
 import enum
 import gzip
 import json
+import os
 import re
 import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -29,12 +31,15 @@ FLATHUB_API_BASE = "https://flathub.org/api/v2/appstream"
 FLATHUB_COLLECTION_BASE = "https://flathub.org/api/v2/collection"
 VALID_FLATHUB_COLLECTIONS = ("recently-updated", "popular", "trending")
 HTTP_TIMEOUT_SECONDS = 15
+DEFAULT_ICON_CACHE_DIR = Path.home() / ".cache" / "jajogua" / "icons"
+MAX_ICON_BYTES = 2 * 1024 * 1024
 
 APP_ID_RE = re.compile(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess]
 HttpGet = Callable[[str], str]
+BytesGet = Callable[[str], bytes]
 
 
 class InstallScope(str, enum.Enum):
@@ -138,6 +143,95 @@ def discover_appstream_files() -> List[Path]:
     return found
 
 
+def _extract_appstream_icon(comp: ET.Element, appstream_dir: Path) -> str:
+    """Resolve a local cached AppStream icon path or HTTPS remote icon URL."""
+    cached_candidates: List[str] = []
+    remote_url = ""
+    for icon_elem in comp.findall("icon"):
+        icon_type = icon_elem.attrib.get("type", "").strip()
+        text = (icon_elem.text or "").strip()
+        if not text:
+            continue
+        if icon_type == "cached" and "/" not in text and ".." not in text:
+            cached_candidates.append(text)
+        elif icon_type == "remote" and text.startswith("https://") and not remote_url:
+            remote_url = text
+
+    for filename in cached_candidates:
+        for size in ("128x128", "64x64"):
+            candidate = appstream_dir / "icons" / size / filename
+            if candidate.is_file():
+                return str(candidate)
+    return remote_url
+
+
+def resolve_icon_cache_path(app_id: str, cache_dir: Optional[Path] = None) -> Path:
+    """Return a validated local cache file path for an app icon (no path traversal)."""
+    valid_id = validate_app_id(app_id)
+    base = (cache_dir or DEFAULT_ICON_CACHE_DIR).resolve()
+    target = (base / f"{valid_id}.png").resolve()
+    if target.parent != base:
+        raise ValueError(f"Ruta de caché inválida para '{app_id}'")
+    return target
+
+
+def _default_bytes_get(url: str) -> bytes:
+    if not url.startswith("https://"):
+        raise FlathubApiError("Solo se permiten descargas HTTPS para iconos.")
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "JAJOGUA/0.1 (Otelax OS)"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SECONDS) as resp:
+            data = resp.read(MAX_ICON_BYTES + 1)
+            if len(data) > MAX_ICON_BYTES:
+                raise FlathubApiError("El icono excede el tamaño máximo permitido (2 MiB).")
+            return data
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise FlathubApiError(f"No se pudo descargar el icono ({url}): {exc}") from exc
+
+
+def download_icon_cached(
+    app_id: str,
+    icon_url: str,
+    cache_dir: Optional[Path] = None,
+    fetcher: Optional[BytesGet] = None,
+) -> Optional[Path]:
+    """Return a local cached icon path, downloading atomically via HTTPS if needed."""
+    if not icon_url:
+        return None
+    if not icon_url.startswith("https://"):
+        local = Path(icon_url)
+        return local if local.is_file() else None
+
+    target = resolve_icon_cache_path(app_id, cache_dir=cache_dir)
+    if target.is_file() and target.stat().st_size > 0:
+        return target
+
+    bytes_fn = fetcher or _default_bytes_get
+    try:
+        data = bytes_fn(icon_url)
+    except (FlathubApiError, OSError):
+        return None
+    if not data or len(data) > MAX_ICON_BYTES:
+        return None
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=".icon-")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp_name, target)
+    except OSError:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        return None
+    return target
+
+
 def load_appstream_file(path: Path) -> List[AppEntry]:
     """Parse a local AppStream XML or XML.gz file into AppEntry objects."""
     if path.suffix == ".gz":
@@ -148,6 +242,7 @@ def load_appstream_file(path: Path) -> List[AppEntry]:
 
     apps: List[AppEntry] = []
     seen: set[str] = set()
+    appstream_dir = path.parent
     for comp in root.findall("component"):
         comp_type = comp.attrib.get("type", "")
         if comp_type not in ("desktop-application", "desktop"):
@@ -167,6 +262,7 @@ def load_appstream_file(path: Path) -> List[AppEntry]:
             for c in cats_elem.findall("category"):
                 if c.text and c.text.strip():
                     cats.append(c.text.strip())
+        icon_url = _extract_appstream_icon(comp, appstream_dir)
         seen.add(app_id)
         apps.append(
             AppEntry(
@@ -175,6 +271,7 @@ def load_appstream_file(path: Path) -> List[AppEntry]:
                 summary=summary,
                 categories=tuple(cats),
                 description=description,
+                icon_url=icon_url,
             )
         )
     apps.sort(key=lambda a: a.name.lower())

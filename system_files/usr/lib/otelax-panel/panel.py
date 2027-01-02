@@ -43,7 +43,12 @@ class OtelaxPanelWindow(Adw.ApplicationWindow):
         self._stack.add_named(ui_about.AboutPage(), "about")
 
         sidebar_toolbar = Adw.ToolbarView()
-        sidebar_toolbar.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
+        sidebar_header = Adw.HeaderBar(
+            decoration_layout="minimize,maximize,close:",
+            show_start_title_buttons=True,
+            show_end_title_buttons=False,
+        )
+        sidebar_toolbar.add_top_bar(sidebar_header)
 
         sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
 
@@ -106,7 +111,10 @@ class OtelaxPanelWindow(Adw.ApplicationWindow):
         sidebar_toolbar.set_content(sidebar_box)
 
         self._content_title = Adw.WindowTitle(title="Ajustes rápidos")
-        content_header = Adw.HeaderBar(decoration_layout="icon:minimize,maximize,close")
+        content_header = Adw.HeaderBar(
+            show_start_title_buttons=False,
+            show_end_title_buttons=False,
+        )
         content_header.set_title_widget(self._content_title)
 
         content_toolbar = Adw.ToolbarView()

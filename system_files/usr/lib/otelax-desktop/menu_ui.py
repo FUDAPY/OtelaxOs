@@ -22,6 +22,8 @@ from gi.repository import Gdk, Gtk, Gtk4LayerShell as LayerShell  # noqa: E402
 from menu_model import (  # noqa: E402
     DesktopApp,
     build_power_command,
+    clean_subprocess_env,
+    compute_menu_geometry,
     discover_applications,
     get_recent_applications,
     search_applications,
@@ -95,6 +97,7 @@ def _spawn(command: List[str]) -> None:
     try:
         subprocess.Popen(
             command,
+            env=clean_subprocess_env(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -104,19 +107,35 @@ def _spawn(command: List[str]) -> None:
         print(f"otelax-menu: failed to execute {command[0]!r}: {exc}", file=sys.stderr)
 
 
+def _detect_monitor_size() -> tuple[int, int]:
+    display = Gdk.Display.get_default()
+    if display is None:
+        return 1280, 720
+    monitors = display.get_monitors()
+    if monitors.get_n_items() > 0:
+        mon = monitors.get_item(0)
+        if mon is not None:
+            geom = mon.get_geometry()
+            if geom.width > 0 and geom.height > 0:
+                return int(geom.width), int(geom.height)
+    return 1280, 720
+
+
 class StartMenuWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application) -> None:
         super().__init__(application=app, title="Otelax Menu")
         self.add_css_class("otelax-menu-window")
         self.set_decorated(False)
         self.set_resizable(False)
-        self.set_default_size(640, 580)
+        mon_w, mon_h = _detect_monitor_size()
+        menu_w, menu_h = compute_menu_geometry(mon_w, mon_h)
+        self.set_default_size(menu_w, menu_h)
 
         LayerShell.init_for_window(self)
         LayerShell.set_namespace(self, "otelax-menu")
         LayerShell.set_layer(self, LayerShell.Layer.OVERLAY)
         LayerShell.set_anchor(self, LayerShell.Edge.BOTTOM, True)
-        LayerShell.set_margin(self, LayerShell.Edge.BOTTOM, 72)
+        LayerShell.set_margin(self, LayerShell.Edge.BOTTOM, 76)
         LayerShell.set_keyboard_mode(self, LayerShell.KeyboardMode.EXCLUSIVE)
 
         key_ctrl = Gtk.EventControllerKey()
@@ -128,40 +147,45 @@ class StartMenuWindow(Gtk.ApplicationWindow):
 
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         card.add_css_class("otelax-menu-card")
-        card.set_size_request(620, 560)
+        card.set_size_request(menu_w - 20, menu_h - 12)
 
-        # 1. Search bar
+        # 1. Fixed search bar at top
         self._search_entry = Gtk.SearchEntry(placeholder_text="Buscar aplicaciones…")
         self._search_entry.connect("search-changed", self._on_search_changed)
         card.append(self._search_entry)
 
-        # 2. Recent / installed section
+        # 2. Scrollable body containing Recent / Installed and All Applications
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_propagate_natural_height(False)
+        scroll.set_propagate_natural_width(False)
+
+        body_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
         self._recent_heading = Gtk.Label(label="Recientes / Instaladas", xalign=0, use_markup=False)
         self._recent_heading.add_css_class("otelax-menu-heading")
-        card.append(self._recent_heading)
+        body_box.append(self._recent_heading)
 
         self._recent_grid = Gtk.Grid(column_spacing=8, row_spacing=6, column_homogeneous=True)
         for idx, desktop_app in enumerate(self._recent_apps):
             tile = self._make_app_tile(desktop_app, icon_size=32, max_chars=16)
             self._recent_grid.attach(tile, idx % 3, idx // 3, 1, 1)
-        card.append(self._recent_grid)
+        body_box.append(self._recent_grid)
 
-        # 3. All applications grid
         all_heading = Gtk.Label(label="Todas las aplicaciones", xalign=0, use_markup=False)
         all_heading.add_css_class("otelax-menu-heading")
-        card.append(all_heading)
-
-        scroll = Gtk.ScrolledWindow(vexpand=True)
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        body_box.append(all_heading)
 
         self._flow = Gtk.FlowBox()
         self._flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        self._flow.set_min_children_per_line(4)
+        self._flow.set_min_children_per_line(3)
         self._flow.set_max_children_per_line(4)
         self._flow.set_homogeneous(True)
         self._flow.set_row_spacing(6)
         self._flow.set_column_spacing(6)
-        scroll.set_child(self._flow)
+        body_box.append(self._flow)
+
+        scroll.set_child(body_box)
         card.append(scroll)
 
         # 4. Windows 11 style footer (user + power actions)

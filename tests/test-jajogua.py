@@ -258,6 +258,42 @@ class TestJajoguaBackend(unittest.TestCase):
         with self.assertRaises(backend.FlathubApiError):
             backend.fetch_flathub_collection("recently-updated", http_get=offline_fetcher)
 
+    def test_appstream_icon_resolution_and_icon_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            icon_dir = base / "icons" / "128x128"
+            icon_dir.mkdir(parents=True)
+            icon_file = icon_dir / "net.davidotek.pupgui2.png"
+            icon_file.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+            xml_path = base / "appstream.xml"
+            xml_path.write_text(SAMPLE_APPSTREAM_XML, encoding="utf-8")
+            apps = backend.load_appstream_file(xml_path)
+            pup = next(a for a in apps if a.app_id == "net.davidotek.pupgui2")
+            self.assertEqual(pup.icon_url, str(icon_file))
+
+            cache_dir = base / "cache"
+            cache_path = backend.resolve_icon_cache_path("org.example.Demo", cache_dir=cache_dir)
+            self.assertEqual(cache_path.parent, cache_dir.resolve())
+            with self.assertRaises(ValueError):
+                backend.resolve_icon_cache_path("../evil", cache_dir=cache_dir)
+
+            calls = []
+
+            def fake_bytes(url: str) -> bytes:
+                calls.append(url)
+                return b"\x89PNG\r\n\x1a\nDATA"
+
+            url = "https://dl.flathub.org/media/demo.png"
+            saved1 = backend.download_icon_cached("org.example.Demo", url, cache_dir=cache_dir, fetcher=fake_bytes)
+            saved2 = backend.download_icon_cached("org.example.Demo", url, cache_dir=cache_dir, fetcher=fake_bytes)
+            self.assertEqual(saved1, cache_path)
+            self.assertEqual(saved2, cache_path)
+            self.assertEqual(len(calls), 1)
+            self.assertIsNone(
+                backend.download_icon_cached("org.example.Demo", "http://insecure.example/a.png", cache_dir=cache_dir)
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

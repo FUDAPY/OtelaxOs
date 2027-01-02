@@ -102,11 +102,16 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "fast" }
 -- Keybindings
 local mainMod = "SUPER"
 
--- Core keybindings
+-- Core keybindings (audited: zero duplicates)
 hl.bind(mainMod .. " + Return",    hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(menu))
-hl.bind(mainMod .. " + space",     hl.dsp.exec_cmd("fuzzel"))
-hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("otelax-voice"))
+hl.bind("CTRL + ALT + T",          hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + I",         hl.dsp.exec_cmd("otelax-panel"))
+hl.bind(mainMod .. " + A",         hl.dsp.exec_cmd("sh -c 'command -v otelax-quick-settings >/dev/null 2>&1 && exec otelax-quick-settings || exec otelax-panel'"))
+hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("otelax-voice"))
+hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("hyprlock"))
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd("hyprctl dispatch togglespecialworkspace desktop"))
+hl.bind(mainMod .. " + space",     hl.dsp.exec_cmd(menu))
+hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd("fuzzel"))
 hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + C",         hl.dsp.exec_cmd(editor))
 hl.bind(mainMod .. " + Q",         hl.dsp.window.close())
@@ -116,18 +121,18 @@ hl.bind(mainMod .. " + F",         hl.dsp.window.fullscreen({ mode = "fullscreen
 hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("hyprctl dispatch movetoworkspacesilent special:minimized"))
 hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("hyprctl dispatch togglespecialworkspace minimized"))
 hl.bind(mainMod .. " + Escape",    hl.dsp.exec_cmd("hyprlock"))
+hl.bind("ALT + Tab",               hl.dsp.exec_cmd("hyprctl dispatch cyclenext"))
 
 -- Screenshots (grim + slurp + wl-clipboard)
 hl.bind("Print",         hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd("grim - | wl-copy"))
 
--- Window focus
+-- Window focus (SUPER + L reserved for session lock)
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
 hl.bind(mainMod .. " + h",     hl.dsp.focus({ direction = "left" }))
-hl.bind(mainMod .. " + l",     hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + k",     hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + j",     hl.dsp.focus({ direction = "down" }))
 

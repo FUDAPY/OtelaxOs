@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import configparser
+import os
 import re
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 _FIELD_CODE_RE = re.compile(r"%[fFuUdDnNickvm]")
 
@@ -151,3 +152,39 @@ def build_power_command(action: str) -> List[str]:
     if action not in POWER_ACTIONS:
         raise ValueError(f"Acción de energía inválida: '{action}'")
     return list(POWER_ACTIONS[action])
+
+
+def clean_subprocess_env(base_env: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+    """Return a copy of env with libgtk4-layer-shell removed from LD_PRELOAD.
+
+    Prevents GTK4 layer-shell preloading from crashing GTK3/Electron/Chromium apps
+    such as Firefox and VSCodium when launched from the dock or start menu.
+    """
+    env = dict(os.environ if base_env is None else base_env)
+    raw_preload = env.get("LD_PRELOAD", "")
+    if not raw_preload:
+        return env
+    tokens = [tok for tok in re.split(r"[:\s]+", raw_preload.strip()) if tok]
+    filtered = [tok for tok in tokens if "libgtk4-layer-shell" not in tok]
+    if filtered:
+        env["LD_PRELOAD"] = ":".join(filtered)
+    else:
+        env.pop("LD_PRELOAD", None)
+    return env
+
+
+def compute_menu_geometry(
+    monitor_width: int,
+    monitor_height: int,
+    *,
+    waybar_reserve: int = 50,
+    dock_reserve: int = 82,
+    margin: int = 16,
+) -> Tuple[int, int]:
+    """Compute an adaptive (width, height) for Otelax Menu that fits the monitor."""
+    safe_w = max(480, int(monitor_width))
+    safe_h = max(480, int(monitor_height))
+    available_h = safe_h - waybar_reserve - dock_reserve - margin
+    width = min(640, max(420, safe_w - 48))
+    height = min(560, max(320, available_h))
+    return width, height
