@@ -15,6 +15,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 import appearance  # noqa: E402
+import config_store  # noqa: E402
 
 
 def apply_adw_color_scheme(mode: str) -> None:
@@ -37,6 +38,7 @@ class AppearancePage(Adw.PreferencesPage):
         )
         self._navigate_cb = navigate_cb
         self._settings = appearance.load_appearance()
+        self._cfg = config_store.load_config(persist_migration=False)
 
         # Group 1: Tema y estilo
         theme_group = Adw.PreferencesGroup(
@@ -135,6 +137,60 @@ class AppearancePage(Adw.PreferencesPage):
         theme_group.add(self._status_row)
         self.add(theme_group)
 
+        # Group 1b: Ventanas, iconos y cursor (Fase 3)
+        chrome_group = Adw.PreferencesGroup(
+            title="Ventanas, iconos y cursor",
+            description="Preferencias de barra superior, botones de ventana, iconos y transparencia.",
+        )
+        chrome_group.add(
+            self._make_toggle_row(
+                "Posición de botones de ventana",
+                "Se aplica a nuevas ventanas GTK3, GTK4 y Otelax Settings.",
+                (("left", "Izquierda"), ("right", "Derecha")),
+                self._cfg.appearance.window_buttons_side,
+                self._on_button_side_selected,
+            )
+        )
+        chrome_group.add(
+            self._make_toggle_row(
+                "Tema de iconos",
+                "Aplicado vía gsettings en el entorno de escritorio.",
+                (("Papirus-Dark", "Papirus Oscuro"), ("Papirus", "Papirus"), ("Adwaita", "Adwaita")),
+                self._cfg.appearance.icon_theme,
+                self._on_icon_theme_selected,
+            )
+        )
+        chrome_group.add(
+            self._make_toggle_row(
+                "Tamaño del cursor",
+                "Tamaño del puntero en Wayland.",
+                (("20", "20 px"), ("24", "24 px"), ("32", "32 px")),
+                str(self._cfg.appearance.cursor_size),
+                lambda val: self._on_cursor_size_selected(int(val)),
+            )
+        )
+        opacity_row = Adw.ActionRow(
+            title="Opacidad de ventanas inactivas",
+            subtitle="Controla la transparencia sutil en Hyprland.",
+            use_markup=False,
+        )
+        opacity_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.70, 1.00, 0.02)
+        opacity_scale.set_size_request(160, -1)
+        opacity_scale.set_value(self._cfg.appearance.inactive_opacity)
+        opacity_scale.set_valign(Gtk.Align.CENTER)
+        opacity_scale.connect("value-changed", self._on_opacity_changed)
+        opacity_row.add_suffix(opacity_scale)
+        chrome_group.add(opacity_row)
+
+        sounds_row = Adw.SwitchRow(
+            title="Sonidos del sistema",
+            subtitle="Habilita o silencia avisos sonoros del entorno.",
+            active=self._cfg.appearance.sounds_enabled,
+        )
+        sounds_row.connect("notify::active", self._on_sounds_toggled)
+        chrome_group.add(sounds_row)
+        self.add(chrome_group)
+
         # Group 2: Accesos rápidos
         shortcuts_group = Adw.PreferencesGroup(title="Accesos rápidos")
         shortcuts = (
@@ -190,8 +246,76 @@ class AppearancePage(Adw.PreferencesPage):
     def _persist(self) -> None:
         try:
             appearance.save_appearance(self._settings)
+            cur = config_store.load_config(persist_migration=False)
+            new_ap = dataclasses.replace(
+                cur.appearance,
+                theme_mode=self._settings.theme_mode,
+                animations_enabled=self._settings.animations_enabled,
+                wallpaper_path=self._settings.wallpaper_path,
+                rounding=self._settings.rounding,
+                gaps_preset=self._settings.gaps_preset,
+                accent_preset=self._settings.accent_preset,
+            )
+            new_inp = dataclasses.replace(cur.input, kb_layout=self._settings.kb_layout)
+            self._cfg = dataclasses.replace(cur, appearance=new_ap, input=new_inp)
+            config_store.save_config(self._cfg)
         except (OSError, ValueError) as exc:
             GLib.idle_add(self._set_status, f"No se pudo guardar: {exc}")
+
+    def _save_cfg_async(self, new_cfg: config_store.OtelaxSettingsConfig, action: Callable[[], None], message: str) -> None:
+        self._cfg = new_cfg
+        self._set_status(message)
+
+        def worker() -> None:
+            action()
+            try:
+                config_store.save_config(new_cfg)
+            except (OSError, ValueError) as exc:
+                GLib.idle_add(self._set_status, f"No se pudo guardar: {exc}")
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_button_side_selected(self, side: str) -> None:
+        new_ap = dataclasses.replace(self._cfg.appearance, window_buttons_side=side)
+        self._save_cfg_async(
+            dataclasses.replace(self._cfg, appearance=new_ap),
+            lambda: appearance.apply_window_button_side(side),
+            f"Botones de ventana en la {'izquierda' if side == 'left' else 'derecha'}.",
+        )
+
+    def _on_icon_theme_selected(self, theme: str) -> None:
+        new_ap = dataclasses.replace(self._cfg.appearance, icon_theme=theme)
+        self._save_cfg_async(
+            dataclasses.replace(self._cfg, appearance=new_ap),
+            lambda: appearance._safe_run(appearance.build_gsettings_icon_theme_command(theme)),
+            f"Tema de iconos: {theme}.",
+        )
+
+    def _on_cursor_size_selected(self, size: int) -> None:
+        new_ap = dataclasses.replace(self._cfg.appearance, cursor_size=size)
+        self._save_cfg_async(
+            dataclasses.replace(self._cfg, appearance=new_ap),
+            lambda: appearance._safe_run(appearance.build_hyprland_cursor_command(size)),
+            f"Tamaño de cursor: {size} px.",
+        )
+
+    def _on_opacity_changed(self, scale: Gtk.Scale) -> None:
+        val = round(float(scale.get_value()), 2)
+        new_ap = dataclasses.replace(self._cfg.appearance, inactive_opacity=val)
+        self._save_cfg_async(
+            dataclasses.replace(self._cfg, appearance=new_ap),
+            lambda: [appearance._safe_run(c) for c in appearance.build_hyprland_opacity_commands(new_ap.active_opacity, val)],
+            f"Opacidad inactiva: {int(round(val * 100))}%.",
+        )
+
+    def _on_sounds_toggled(self, row: Adw.SwitchRow, _param: object) -> None:
+        enabled = bool(row.get_active())
+        new_ap = dataclasses.replace(self._cfg.appearance, sounds_enabled=enabled)
+        self._save_cfg_async(
+            dataclasses.replace(self._cfg, appearance=new_ap),
+            lambda: None,
+            f"Sonidos del sistema {'activados' if enabled else 'silenciados'}.",
+        )
 
     def _update_async(self, new_settings: appearance.AppearanceSettings, action: Callable[[], None], message: str) -> None:
         self._settings = new_settings

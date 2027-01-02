@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exec python3 -c 'import sys; sys.path.insert(0, "/usr/lib/otelax-panel"); import appearance, system_info; appearance.apply_all_saved_appearance(); system_info.apply_saved_input_settings()'
+exec python3 -c 'import sys; sys.path.insert(0, "/usr/lib/otelax-panel"); import appearance, system_info; appearance.apply_from_config_store(); system_info.apply_saved_input_settings()'

@@ -385,6 +385,29 @@ class TestOtelaxPanelAppearance(unittest.TestCase):
             self.assertNotIn("/old.png", content)
             self.assertIn("BgColor=#1e293c", content)
 
+    def test_phase3_window_buttons_icons_cursor_and_opacity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ini = Path(tmp) / "settings.ini"
+            ini.write_text("[Settings]\ngtk-icon-theme-name=Papirus-Dark\n", encoding="utf-8")
+            appearance.update_gtk_decoration_layout(ini, "left")
+            self.assertIn("gtk-decoration-layout=minimize,maximize,close:", ini.read_text(encoding="utf-8"))
+            appearance.update_gtk_decoration_layout(ini, "right")
+            self.assertIn("gtk-decoration-layout=:minimize,maximize,close", ini.read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            appearance.build_gsettings_icon_theme_command("Papirus-Dark"),
+            ["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", "Papirus-Dark"],
+        )
+        self.assertEqual(
+            appearance.build_hyprland_cursor_command(24),
+            ["hyprctl", "setcursor", "default", "24"],
+        )
+        cmds = appearance.build_hyprland_opacity_commands(1.0, 0.90)
+        self.assertEqual(cmds[0], ["hyprctl", "keyword", "decoration:active_opacity", "1.00"])
+        self.assertEqual(cmds[1], ["hyprctl", "keyword", "decoration:inactive_opacity", "0.90"])
+        with self.assertRaises(ValueError):
+            appearance.update_gtk_decoration_layout(Path("/tmp/unused"), "center")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

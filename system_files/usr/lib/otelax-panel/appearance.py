@@ -264,3 +264,76 @@ def apply_all_saved_appearance(
     apply_hyprland_gaps(settings.gaps_preset, runner=runner)
     apply_hyprland_accent(settings.accent_preset, runner=runner)
     return settings
+
+
+def build_gsettings_icon_theme_command(icon_theme: str) -> List[str]:
+    if icon_theme not in ("Papirus-Dark", "Papirus", "Adwaita"):
+        raise ValueError(f"Tema de iconos inválido: '{icon_theme}'")
+    return ["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", icon_theme]
+
+
+def build_hyprland_cursor_command(size: int) -> List[str]:
+    if isinstance(size, bool) or size not in (20, 24, 32):
+        raise ValueError(f"Tamaño de cursor inválido: '{size}'")
+    return ["hyprctl", "setcursor", "default", str(size)]
+
+
+def build_hyprland_opacity_commands(active: float, inactive: float) -> List[List[str]]:
+    act = max(0.7, min(1.0, float(active)))
+    inact = max(0.6, min(1.0, float(inactive)))
+    return [
+        ["hyprctl", "keyword", "decoration:active_opacity", f"{act:.2f}"],
+        ["hyprctl", "keyword", "decoration:inactive_opacity", f"{inact:.2f}"],
+    ]
+
+
+def update_gtk_decoration_layout(ini_path: Path | str, side: str) -> None:
+    """Update gtk-decoration-layout inside a user GTK3/GTK4 settings.ini file."""
+    if side not in ("left", "right"):
+        raise ValueError(f"Posición de botones inválida: '{side}'")
+    layout = "minimize,maximize,close:" if side == "left" else ":minimize,maximize,close"
+    target = Path(ini_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        target.write_text(f"[Settings]\ngtk-decoration-layout={layout}\n", encoding="utf-8")
+        return
+
+    lines = target.read_text(encoding="utf-8").splitlines()
+    out: List[str] = []
+    replaced = False
+    has_settings = False
+    for line in lines:
+        if line.strip() == "[Settings]":
+            has_settings = True
+        if line.strip().startswith("gtk-decoration-layout="):
+            out.append(f"gtk-decoration-layout={layout}")
+            replaced = True
+        else:
+            out.append(line)
+    if not has_settings:
+        out.insert(0, "[Settings]")
+    if not replaced:
+        out.append(f"gtk-decoration-layout={layout}")
+    target.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def apply_window_button_side(side: str) -> None:
+    for rel in ("gtk-3.0/settings.ini", "gtk-4.0/settings.ini"):
+        update_gtk_decoration_layout(Path.home() / ".config" / rel, side)
+
+
+def apply_from_config_store(runner: Optional[Runner] = None) -> None:
+    """Apply all saved personalization and input options from unified config_store."""
+    import config_store
+
+    cfg = config_store.load_config(persist_migration=True)
+    ap = cfg.appearance
+    apply_theme_system(ap.theme_mode, runner=runner)
+    apply_hyprland_animations(ap.animations_enabled, runner=runner)
+    apply_hyprland_kb_layout(cfg.input.kb_layout, runner=runner)
+    apply_hyprland_rounding(ap.rounding, runner=runner)
+    apply_hyprland_gaps(ap.gaps_preset, runner=runner)
+    apply_hyprland_accent(ap.accent_preset, runner=runner)
+    _safe_run(build_gsettings_icon_theme_command(ap.icon_theme), runner=runner)
+    for cmd in build_hyprland_opacity_commands(ap.active_opacity, ap.inactive_opacity):
+        _safe_run(cmd, runner=runner)
