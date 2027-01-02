@@ -218,3 +218,74 @@ def disconnect_device(device: str, runner: Optional[Runner] = None) -> None:
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip() or f"exit code {proc.returncode}"
         raise NetworkConnectionError(f"No se pudo desconectar '{device}': {detail}")
+
+
+@dataclass(frozen=True)
+class SavedConnection:
+    name: str
+    conn_type: str
+    device: str = ""
+
+    @property
+    def is_vpn(self) -> bool:
+        return "vpn" in self.conn_type.lower() or "wireguard" in self.conn_type.lower()
+
+
+def parse_saved_connections(output: str) -> List[SavedConnection]:
+    """Parse `nmcli -t -f NAME,TYPE,DEVICE connection show` output."""
+    items: List[SavedConnection] = []
+    for raw_line in (output or "").splitlines():
+        if not raw_line.strip():
+            continue
+        parts = split_terse_line(raw_line)
+        if len(parts) < 3:
+            continue
+        name, ctype, dev = parts[0].strip(), parts[1].strip(), parts[2].strip()
+        if not name:
+            continue
+        items.append(SavedConnection(name=name, conn_type=ctype, device="" if dev == "--" else dev))
+    return items
+
+
+def list_saved_connections(runner: Optional[Runner] = None) -> List[SavedConnection]:
+    proc = _run_nmcli(["-t", "-f", "NAME,TYPE,DEVICE", "connection", "show"], runner=runner)
+    if proc.returncode != 0:
+        return []
+    return parse_saved_connections(proc.stdout)
+
+
+def build_dns_command(connection_name: str, dns_servers: str) -> List[str]:
+    """Build a safe nmcli command to configure IPv4 DNS servers on a saved profile."""
+    import re
+
+    name = connection_name.strip()
+    if not name:
+        raise ValueError("El nombre de conexión no puede estar vacío.")
+    servers = [s.strip() for s in dns_servers.replace(",", " ").split() if s.strip()]
+    if not servers:
+        raise ValueError("Debes indicar al menos un servidor DNS válido.")
+    ip_re = re.compile(r"^[0-9a-fA-F.:]+$")
+    for srv in servers:
+        if not ip_re.match(srv):
+            raise ValueError(f"Servidor DNS inválido: '{srv}'")
+    return [NMCLI_BIN, "connection", "modify", name, "ipv4.dns", " ".join(servers)]
+
+
+def build_hotspot_command(ifname: str, ssid: str, password: str) -> List[str]:
+    """Build a safe nmcli Wi-Fi hotspot command."""
+    if not ifname.strip() or not ssid.strip():
+        raise ValueError("Interfaz y SSID son obligatorios para el punto de acceso.")
+    if len(password) < 8:
+        raise ValueError("La contraseña del punto de acceso debe tener al menos 8 caracteres.")
+    return [NMCLI_BIN, "device", "wifi", "hotspot", "ifname", ifname.strip(), "ssid", ssid.strip(), "password", password]
+
+
+def get_firewall_state(runner: Optional[Runner] = None) -> str:
+    exec_fn = runner or _default_runner
+    try:
+        proc = exec_fn(["firewall-cmd", "--state"])
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return "no instalado"
+    if proc.returncode == 0:
+        return (proc.stdout or "running").strip()
+    return "inactivo"

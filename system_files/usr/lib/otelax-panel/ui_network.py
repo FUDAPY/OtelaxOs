@@ -22,6 +22,7 @@ class NetworkPage(Adw.PreferencesPage):
 
         self._devices_group = Adw.PreferencesGroup(title="Dispositivos de red")
         self._wifi_group = Adw.PreferencesGroup(title="Redes Wi-Fi visibles")
+        self._saved_group = Adw.PreferencesGroup(title="Perfiles guardados, VPN y firewall")
 
         refresh_btn = Gtk.Button(label="Actualizar")
         refresh_btn.connect("clicked", lambda _btn: self.refresh())
@@ -29,10 +30,12 @@ class NetworkPage(Adw.PreferencesPage):
 
         self._device_rows: List[Gtk.Widget] = []
         self._wifi_rows: List[Gtk.Widget] = []
+        self._saved_rows: List[Gtk.Widget] = []
         self._error_row: Gtk.Widget | None = None
 
         self.add(self._devices_group)
         self.add(self._wifi_group)
+        self.add(self._saved_group)
         self.refresh()
 
     def _clear_group(self, group: Adw.PreferencesGroup, rows: List[Gtk.Widget]) -> None:
@@ -112,6 +115,28 @@ class NetworkPage(Adw.PreferencesPage):
             self._wifi_group.add(row)
             self._wifi_rows.append(row)
 
+        self._refresh_saved_async()
+        return False
+
+    def _refresh_saved_async(self) -> None:
+        def worker() -> None:
+            saved = network.list_saved_connections()
+            fw = network.get_firewall_state()
+            GLib.idle_add(self._apply_saved, saved, fw)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_saved(self, saved: List[network.SavedConnection], fw_state: str) -> bool:
+        self._clear_group(self._saved_group, self._saved_rows)
+        fw_row = Adw.ActionRow(title="Firewall", subtitle=fw_state, use_markup=False)
+        self._saved_group.add(fw_row)
+        self._saved_rows.append(fw_row)
+        for conn in saved[:12]:
+            kind = "VPN" if conn.is_vpn else conn.conn_type
+            sub = f"{kind}" + (f" · {conn.device}" if conn.device else "")
+            row = Adw.ActionRow(title=conn.name, subtitle=sub, use_markup=False)
+            self._saved_group.add(row)
+            self._saved_rows.append(row)
         return False
 
     def _on_connect_clicked(self, net: network.WifiNetwork) -> None:
